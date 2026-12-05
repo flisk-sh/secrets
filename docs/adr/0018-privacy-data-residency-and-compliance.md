@@ -11,7 +11,7 @@ Three facts shape the options. First, the secret values are customer content: we
 
 This ADR decides the position, not the legal basis analysis. Legal review is an open question and must happen before any statement is published as a commitment.
 
-Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time [VERIFY: which hints exist, whether they are binding, and whether they apply to replicas]; R2 accepts a bucket location hint [VERIFY]; Cloudflare offers a jurisdiction restriction for some products that keeps data and processing inside a named region [VERIFY: product coverage and whether it applies to Secrets Store and D1]; Cloudflare publishes a subprocessor list that we link to rather than restate [VERIFY: current location and wording].
+Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time (D1 hints: wnam, enam, weur, eeur, apac, oc; hints are best-effort, not binding; https://developers.cloudflare.com/d1/configuration/data-location/) [UNVERIFIED: applicability to read replicas]; R2 accepts a bucket location hint (wnam, enam, weur, eeur; honoured only when a bucket name is first created); Cloudflare offers jurisdiction restrictions `eu` and `fedramp` for D1, R2 and Durable Objects, set at creation, and a jurisdiction takes precedence over a location hint (https://developers.cloudflare.com/d1/configuration/data-location/) [UNVERIFIED: Secrets Store jurisdiction support not found]; Cloudflare publishes a subprocessor list that we link to rather than restate (https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services).
 
 ## Decision Drivers
 
@@ -38,12 +38,12 @@ Each deployment picks one region for D1, Durable Objects, and R2 through locatio
 
 - Good, because stored personal data has a stated home that an auditor or user can check in configuration.
 - Good, because a self-hosted deployment can choose its own region, so the position fits the owner's jurisdiction.
-- Bad, because location hints are hints [VERIFY], so the promise must be "we configure this and test it", not "the platform guarantees it".
+- Bad, because location hints are hints (jurisdiction is the stronger control), so the promise must be "we configure this and test it", not "the platform guarantees it".
 - Bad, because a second deployment for another region is extra work and extra cost.
 
 ### Option C: Customer-selectable region with jurisdiction restriction, enforced per tenant
 
-Offer each account a region at signup, enforced by Cloudflare jurisdiction features [VERIFY] for all products that touch the account's data, including KEK access.
+Offer each account a region at signup, enforced by Cloudflare jurisdiction features (`eu`/`fedramp` confirmed for D1, R2 and Durable Objects; https://developers.cloudflare.com/d1/configuration/data-location/) for all products that touch the account's data, including KEK access [UNVERIFIED: Secrets Store jurisdiction support not found, so KEK residency is not yet assured].
 
 - Good, because it gives the strongest residency story and can meet stricter customer demands later.
 - Bad, because it is the most complex to build and test, and it depends on product coverage we have not verified.
@@ -58,17 +58,17 @@ Concretely:
 
 1. **Personal data inventory.** The following are personal data and are stored; everything else is out of scope:
    - Account identity from GitHub sign-in: GitHub login, numeric user ID, and email only if the user shares it with us. Name is not stored.
-   - Session and token metadata: token ID, subject, scope, issue and expiry times, and last-used time. The token value is never stored, only a hash [VERIFY: hash scheme in ADR-0008].
+   - Session and token metadata: token ID, subject, scope, issue and expiry times, and last-used time. The token value is never stored, only a hash [UNVERIFIED: internal cross-reference, hash scheme to be checked against ADR-0008].
    - Audit entries: actor ID, action, secret name or ID, timestamp, and source IP truncated to a network prefix. Audit entries never include secret values.
    - Rate-limit and abuse counters: keyed by a salted hash of IP and account ID, with a short time-to-live (ADR-0014).
    - Secret contents: encrypted. We treat them as customer content and do not read them outside a user-initiated request. Plaintext secret values are never written to logs, audit entries, or error messages, and are returned only in response to an authenticated, user-initiated read.
-2. **Residency.** Each deployment declares its storage region in its configuration file and in the privacy page. Storage bindings use location hints that match that region [VERIFY]. The privacy page says that request handling and network transit happen at Cloudflare's edge and are not pinned to the region.
+2. **Residency.** Each deployment declares its storage region in its configuration file and in the privacy page. Storage bindings use location hints that match that region (https://developers.cloudflare.com/d1/configuration/data-location/). Where available, use a jurisdiction (`eu`) rather than a hint, since a hint is not binding. The privacy page says that request handling and network transit happen at Cloudflare's edge and are not pinned to the region.
 3. **Jurisdiction.** The owner's own deployment picks the jurisdiction that fits the owner. We publish the region we use and the subprocessor list we rely on, and we do not write our own list.
 4. **Retention** (figures are proposals, to be confirmed):
    - Audit entries: kept for a fixed period, then deleted, except entries needed to prove a deletion happened (see point 5). Period is an open question.
    - Session and token metadata: kept while the token is live, then for a short tail so audit entries still resolve. Tail length is an open question.
    - Rate-limit and abuse counters: expire within minutes to hours, as set by the counter design.
-   - Access and platform logs: kept for the shortest period the platform allows [VERIFY: log retention settings].
+   - Access and platform logs: kept for the shortest period the platform allows. Workers Logs retain data for at most 7 days (https://developers.cloudflare.com/workers/observability/logs/workers-logs/) [UNVERIFIED: whether a shorter retention can be configured].
    - Backups: follow the retention in ADR-0013. A deleted record is removed from live storage at once and from backups when the backup expires. The notice says this.
 5. **Deletion on request.** A user can delete their account. The flow is:
    - Revoke all tokens and sessions immediately.
@@ -105,7 +105,7 @@ Concretely:
 
 ### Risks
 
-- Platform location or jurisdiction behaviour differs from the assumptions here [VERIFY]. The privacy page is updated only after a test confirms the behaviour.
+- Platform location or jurisdiction behaviour differs from the assumptions here [UNVERIFIED: Secrets Store and replica behaviour not checked]. The privacy page is updated only after a test confirms the behaviour.
 - A user stores personal data of third parties inside secrets. We cannot see it, so the terms must put the duty on the user, and we must not describe the service as checking it.
 - IP prefixes in audit entries can still identify a person in small networks. The truncation level is a trade-off to revisit.
 - Future features (sharing, team accounts, webhooks) add new personal data and must update the inventory in this ADR before they ship.
@@ -116,7 +116,7 @@ Concretely:
 - What are the audit retention period and the session tail length?
 - Should IP addresses be stored as prefixes, as hashes, or not at all in audit entries?
 - Is a tombstone of the actor ID enough for deletion requests, or must the audit entry itself be removed in some cases?
-- Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration [VERIFY]?
+- Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration? D1, R2 and Durable Objects support both hints and the `eu`/`fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/); Secrets Store [UNVERIFIED].
 - What response time do we commit to for data subject requests, if any?
 - Do we publish the personal data inventory as a public file, or only in the repository?
 
@@ -130,5 +130,5 @@ Concretely:
 - ADR-0011: Audit log (`docs/adr/0011-audit-log.md`)
 - ADR-0013: Backup, export, and disaster recovery (`docs/adr/0013-backup-export-and-disaster-recovery.md`)
 - ADR-0014: Rate limiting and abuse protection (`docs/adr/0014-rate-limiting-and-abuse-protection.md`)
-- Cloudflare D1, R2, Durable Objects, and Secrets Store documentation on location hints, jurisdiction, and log retention [VERIFY: exact pages and current behaviour; not checked, no internet access while writing this ADR]
-- Cloudflare subprocessor list [VERIFY: current URL and content]
+- Cloudflare D1, R2, Durable Objects, and Secrets Store documentation on location hints, jurisdiction, and log retention: https://developers.cloudflare.com/d1/configuration/data-location/ , https://developers.cloudflare.com/r2/reference/data-location/ , https://developers.cloudflare.com/durable-objects/reference/data-location/ , https://developers.cloudflare.com/workers/observability/logs/workers-logs/ (Secrets Store page [UNVERIFIED])
+- Cloudflare subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services
