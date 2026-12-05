@@ -1,0 +1,129 @@
+# ADR-0008: Machine access via scoped, short-lived tokens
+
+Status: Proposed
+Date: 2026-12
+
+## Context
+
+Programs need to read secrets without a human at the keyboard: CI jobs, deploy scripts, local dev servers, small backend services. Today this usually means a long-lived API key pasted into a `.env` file or a CI variable, which is shared, rarely rotated, and often broader than the one job it serves.
+
+secrets must offer a machine path that is as easy to use as a `.env` file but without its failure modes. Other ADRs cover the storage engine (0003), envelope encryption (0004), KEK custody (0005) and client-side encryption (0006). This ADR covers how a program proves who it is, what it may touch, for how long, and how access ends.
+
+Identity for humans comes from Flisk Account (GitHub sign-in, short-lived signed tokens). Machine identities are a separate concept owned by secrets, created by a human and bound to one project.
+
+## Decision Drivers
+
+- No long-lived god keys: no credential that can read every secret in every project.
+- Short expiry for anything that can read a plaintext value, so a leaked token has a small window.
+- Revocation must take effect quickly, not "after the cache expires".
+- Scopes that match how people think: a project, a set of secrets, a set of actions.
+- Every read is attributable to one principal and one scope in the audit log.
+- Few moving parts: the design must run on the same Cloudflare primitives as the rest of the service.
+
+## Considered Options
+
+### Option A: Long-lived API keys, one per user
+
+A single key per human, copied into scripts. Scope is "whatever the user can see".
+
+- Good, because it is the simplest thing to build and to explain.
+- Bad, because it is a god key by construction. A leaked key reads everything the user reads.
+- Bad, because rotation breaks every consumer at once, so people never rotate.
+
+### Option B: Long-lived, scoped API keys stored hashed
+
+Per-project or per-secret keys with scopes, stored as hashes in D1. Revoked by deleting the row.
+
+- Good, because scopes exist and revocation is a single write.
+- Good, because a database copy does not reveal usable keys, since only hashes are stored.
+- Bad, because a leaked key remains valid until someone notices and revokes it.
+- Bad, because rotation is still manual and people postpone it.
+
+### Option C: Stateless short-lived signed tokens, verified by signature only
+
+The Worker signs tokens with a private key and verifies them without any lookup. Expiry is the only revocation mechanism.
+
+- Good, because verification is cheap and needs no storage read on the hot path.
+- Good, because it matches the Flisk Account token model, so one verifier pattern serves both.
+- Bad, because revoking a token before expiry is impossible without a denylist.
+- Bad, because a signing-key compromise forges valid tokens for every scope until keys are rotated.
+
+### Option D: Short-lived signed tokens with a server-side revocation check (chosen)
+
+Machine principals hold one narrow, hashed, revocable credential per project. That credential can only mint access tokens. Access tokens are Ed25519-signed, expire in minutes, carry a scope, and are checked against the principal's revocation state on each use.
+
+- Good, because a leaked access token expires quickly and can be revoked at once.
+- Good, because the long-lived part is narrow: it mints tokens for one project and cannot read secrets itself.
+- Good, because the same signed-token format can be shared with Flisk Account verification code.
+- Bad, because a server-side check on each request adds a storage read and a dependency on the revocation store.
+- Bad, because the minting credential is still long-lived and must be protected and rotated.
+
+### Option E: Workload identity federation (OIDC from CI providers)
+
+CI runners present a short-lived OIDC identity token; secrets trusts a configured issuer, subject and repository, and issues a scoped token.
+
+- Good, because CI jobs hold no stored credential at all.
+- Good, because it removes the most common leak path, CI variables.
+- Bad, because it needs issuer-specific configuration and is harder to explain to beginners.
+- Bad, because it does not help local scripts or servers outside CI.
+
+We recommend Option D now and Option E as a follow-up that issues the same tokens.
+
+## Decision Outcome
+
+Adopt Option D.
+
+**Principals.** A machine principal is created by a signed-in human inside one project. It has a name, a project, a set of scopes, and a creation record. It is not a user account.
+
+**Bootstrap credential.** Each principal has one bootstrap credential, shown once at creation. Only a keyed hash is stored in D1. It can call exactly one endpoint, the token exchange, and cannot read secrets. Rotating it creates a new one and revokes the old one in the same write.
+
+**Scopes.** A scope is a tuple of project, secret selector, environment, and actions. The selector is either one named secret or a prefix pattern within the project. Actions are a small fixed set: `read`, `write`, `list`. Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
+
+**Access tokens.** The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret [VERIFY: Secrets Store availability and binding model]. Token values never contain secret values.
+
+**Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id [VERIFY: Durable Object single-writer semantics for this check]. KV is not used for revocation because its propagation delay is too uncertain for this check [VERIFY: KV eventual consistency window].
+
+**Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the D1 row as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
+
+**Reads.** A read returns plaintext only after scope and revocation checks pass. The response is written to the audit log with principal, scope, secret id, and token `jti`. Plaintext is never written to logs, traces, or error messages.
+
+**Limits and abuse.** Each principal has a request rate limit and a failed-authentication counter. Repeated failures lock the principal and notify its creator. Exact numbers are set in configuration, not in this ADR.
+
+## Consequences
+
+Good:
+
+- A leaked access token is useful for minutes and can be stopped immediately.
+- Compromising one machine principal exposes one project's scoped secrets, not the account.
+- Audit entries name a principal and a token, so "who read this" has an answer.
+- Humans and machines share one verifier design, which reduces code to review.
+
+Bad:
+
+- Every machine call makes at least one Durable Object round trip. Latency and cost must be measured [VERIFY: Durable Object request pricing and latency at expected volume].
+- Bootstrap credentials are still long-lived. Their protection depends on how they are stored by users.
+- Scripts must refresh tokens, which means a small client library is required for each supported language.
+
+Risks:
+
+- The signing key is high value. A compromise forges tokens for all projects until the key is rotated. Key rotation must be designed before launch (see ADR-0005).
+- Clock skew between the Worker and a client can cause spurious expiry failures. Clients must refresh early.
+- Scope creep: teams will ask for wildcards across projects. Refusing them is required to keep the model honest.
+
+## Open Questions
+
+- Should bootstrap credentials expire by default, and after how long?
+- Is a per-secret scope needed at launch, or is per-prefix enough?
+- Which Ed25519 implementation runs in the Workers runtime without extra dependencies [VERIFY: Web Crypto Ed25519 support in Workers]?
+- Should OIDC federation (Option E) ship in the first release or after the first real users?
+- How does a principal read a secret it has `write` but not `read` on, if at all? Current answer: it cannot.
+- What is the minimum token lifetime, and do we allow longer lifetimes for offline batch jobs?
+
+## References
+
+- ADR-0002: Threat model for secrets (machine token and bootstrap credential threats).
+- ADR-0003: Storage engine (D1 for principal and scope metadata, Durable Objects for revocation state).
+- ADR-0005: KEK custody and rotation (signing key handling follows the same pattern).
+- ADR-0006: Client-side encryption and passkey PRF (human path, not used by machine principals).
+- Flisk Account token model (short-lived signed tokens), internal design notes.
+- Cloudflare Workers, Durable Objects, D1, KV and Secrets Store documentation [VERIFY: each capability cited above and its current limits].

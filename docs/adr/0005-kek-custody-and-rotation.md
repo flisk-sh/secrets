@@ -1,0 +1,134 @@
+# ADR-0005: Where the KEK Lives, How It Rotates, and Break-Glass
+
+- Status: Proposed
+- Date: 2026-12
+
+## Context
+
+secrets encrypts every stored secret with envelope encryption. Each secret gets its own data encryption key (DEK). The DEK encrypts the secret value. A key encryption key (KEK) wraps each DEK, and the wrapped DEK is stored in D1 next to the ciphertext. Whoever can read the KEK can unwrap every DEK, so the KEK is the most sensitive key in the system.
+
+The service runs as a stateless Worker. It has no disk and no long-lived process that could hold an unlocked key in memory between requests. That rules out most "operator types a passphrase at boot" designs, because every cold start would need a human.
+
+We need to decide where the KEK lives, who can read it, how it changes over time, and what happens when the normal path is unavailable. The design must stay simple enough for one person to run, and it must not make the common case depend on a second vendor.
+
+Building blocks assumed here, each to be confirmed before implementation: Workers secrets as encrypted bindings [VERIFY: values cannot be read back through the dashboard or API after being set], Cloudflare Secrets Store as an account-level secret service bound into Workers [VERIFY: availability on the intended plan, binding syntax, and whether values are readable by account admins], D1 for wrapped-DEK rows [VERIFY: row and size limits], and Workers Web Crypto for AES-GCM and HMAC [VERIFY: supported algorithms and key import formats].
+
+## Decision Drivers
+
+- The plaintext KEK must never be logged, never written to D1, KV or R2, and never returned by any API.
+- Rotating the KEK must not require re-encrypting every secret payload. Only key wrapping should change.
+- A single operator must be able to run the service. Unseal or boot ceremonies that need several people online are out of scope.
+- Cloudflare account compromise is in the threat model (ADR-0002). Custody should limit what a single admin login can do, but it cannot remove Cloudflare from the trust base.
+- Recovery must work when the Cloudflare account is lost or locked, and it must leave an audit trail.
+
+## Considered Options
+
+### Option A: Workers secret as the KEK
+
+The KEK is stored as a Workers secret and read from the environment at request time.
+
+- Good, because it is the simplest path and needs no extra product.
+- Good, because the value is not visible in the source tree or in `wrangler.toml`.
+- Bad, because anyone who can deploy the Worker can overwrite the secret, and a bad overwrite can make every DEK unwrappable. [VERIFY: which roles can set or overwrite Workers secrets]
+- Bad, because rotation means setting a new secret and redeploying or waiting for propagation [VERIFY: propagation behaviour for running Workers].
+
+### Option B: Cloudflare Secrets Store as the KEK holder
+
+The KEK lives in Secrets Store and is bound into the Worker. Access is controlled by the account's roles and the binding configuration. [VERIFY: role model and binding access controls]
+
+- Good, because it keeps the KEK out of deploy artefacts and gives a separate place to manage secret versions. [VERIFY: versioning support]
+- Good, because it stays inside one vendor, which matches the simplicity driver.
+- Bad, because we rely on capabilities we have not verified here, including versioning and audit logging [VERIFY].
+- Bad, because a Cloudflare account admin can probably still reach the KEK, so this is custody inside one trust boundary, not separation from it. [VERIFY: which account roles can read Secrets Store values]
+
+### Option C: External KMS or HSM
+
+The Worker calls an external KMS (for example AWS KMS, GCP Cloud KMS, or HashiCorp Vault) to unwrap or wrap DEKs. The KEK never leaves that system.
+
+- Good, because key material stays in a system built for it, with independent audit and IAM.
+- Good, because rotation and revocation are first-class operations in that system.
+- Bad, because it adds a second vendor, a second bill, and an outbound call on every unwrap, which hurts latency and cost at small scale.
+- Bad, because a KMS outage becomes a vault outage, and the Worker needs credentials for the KMS, which is a new secret to protect.
+
+### Option D: Split custody between two parties
+
+The KEK is split in two. One share is held by Cloudflare (for example in Secrets Store), and the other by the operator, for example in a password manager. Each request needs both, or the Worker needs one share plus a stored operator-provided value.
+
+- Good, because compromise of Cloudflare alone or of the operator's vault alone is not enough.
+- Bad, because a stateless Worker cannot ask the operator for a share on every cold start, so the operator share would have to be stored somewhere Cloudflare can read, which removes the benefit.
+- Bad, because it makes every request depend on a human-held value, which fails the single-operator driver.
+
+### Option E: Per-tenant KEK derived from the user's login
+
+Each user's KEK is derived from a key the user holds, such as a passkey (see the Flisk browser work).
+
+- Good, because the service operator cannot decrypt user secrets.
+- Bad, because server-side automation (CI, scheduled jobs) cannot use secrets without the user present, which breaks the machine-access goal.
+- Bad, because it is a larger design than this ADR and depends on ADRs not yet written.
+
+## Decision Outcome
+
+Use **Option B for the active KEK, with a Workers secret (Option A) as the development fallback only**, and keep **Option C as the documented upgrade path** if an external KMS is later needed for compliance or for stronger separation. Do not implement split custody (Option D) in v1.
+
+Concretely:
+
+1. The active KEK is a 256-bit key held in Secrets Store and bound to the Worker. It is never a plain environment variable in production.
+2. Each KEK has a key ID (`kid`, for example `kek-2026-12-a`). Every wrapped DEK row in D1 stores the `kid` it was wrapped under.
+3. Rotation adds a new KEK, marks it active for new wraps, and keeps old KEKs decrypt-only until re-wrapping finishes.
+4. Re-wrapping decrypts each DEK with the old KEK and wraps it with the new one. Secret ciphertext is untouched, because only the small wrapped-DEK value changes. The job is resumable, idempotent, and runs in batches, with progress stored in D1.
+5. DEK rotation (new key for a secret value) is separate, rarer, and triggered by a user action or by a secret update.
+6. Break-glass uses an offline recovery copy of the KEK, held in two places the operator controls, described below.
+
+Why this option: it keeps the common path to one vendor and one deploy, it makes KEK rotation cheap because re-wrapping touches only key material, and it leaves a clear route to an external KMS without changing the data format, since the `kid` already names which wrapper to use.
+
+### Rotation procedure
+
+- Schedule: a KEK rotation at least once a year, and immediately after any suspected exposure of Cloudflare credentials or deploy access.
+- Steps: generate the new KEK offline or in a dedicated admin flow; write it to Secrets Store as a new version; deploy a Worker version that knows both `kid` values; start the re-wrap job; verify that no D1 rows reference the old `kid`; then retire the old KEK to decrypt-only for a fixed window and finally destroy it.
+- The old KEK is never deleted while any row still references it. The job writes a count to the audit log before retirement.
+- Rollback: if the new KEK is wrong, re-wrapping has not started, so the old KEK still works. Once re-wrapping has written new rows, rollback means re-wrapping back, which is why the job checks a test unwrap on a sample before it writes.
+
+### Break-glass
+
+Break-glass is for recovering the KEK when the Cloudflare account is lost, locked, or unusable. It is not a way around access control for normal operations.
+
+- At setup, the operator splits an offline copy of the KEK into 3 shares with a 2-of-3 threshold (Shamir or an equivalent scheme; the implementation choice is an open question). Shares are stored in three separate places, for example two personal password managers and one printed copy in a safe.
+- Recovery requires two shares. The procedure is written down, tested once a year on a throwaway KEK, and its test result is recorded.
+- Any break-glass use creates an alert to the owner and a permanent audit entry. The restored KEK is rotated as soon as access is back.
+
+## Consequences
+
+### Good
+
+- Rotation is cheap in data movement, because only wrapped DEKs change.
+- The `kid` on each row makes mixed-version state explicit and recoverable.
+- The common path stays within one vendor and one deploy.
+- Break-glass is a documented, rehearsed procedure rather than something improvised during an incident.
+
+### Bad
+
+- The KEK is still readable by sufficiently privileged Cloudflare account users, so the design is custody inside one trust boundary. This is stated plainly rather than hidden.
+- The re-wrap job is new code that must be correct and resumable. A bug there can strand DEKs.
+- Break-glass shares add operational work for the owner, and a lost share set means the offline copy cannot be used.
+
+### Risks
+
+- Secrets Store behaviour (versioning, read-back, audit) differs from what we assume [VERIFY]. If it differs, the KEK holder moves to Option A or C and this ADR is revisited.
+- Propagation delay of a new KEK version could cause a window where some Worker instances cannot unwrap new rows. [VERIFY: propagation timing] Mitigation: deploy both `kid` values before any new wrap.
+- A compromised deploy pipeline could read the KEK through the Worker runtime. Mitigation: restrict deploy rights and log binding changes [VERIFY: whether binding changes are audited].
+
+## Open Questions
+
+- Does Secrets Store support multiple versions with per-version readiness, or do we manage `kid` ourselves? [VERIFY]
+- Which secret-sharing scheme and tooling will we use for break-glass, and will the implementation be audited?
+- Do we want an external KMS for the first public release, or only once a user asks for it?
+- Should the owner be able to start break-glass alone, or should it always need two people?
+- How long is the decrypt-only window after rotation: 7 days, 30 days, or configurable?
+
+## References
+
+- ADR-0002: Threat Model (in this repository, `docs/adr/0002-threat-model.md`)
+- ADR-0003: Storage Engine (in this repository, `docs/adr/0003-storage-engine.md`)
+- NIST SP 800-57 Part 1, key management lifecycle (general guidance on key rotation and key states)
+- NIST SP 800-38F, key wrapping (general background; no specific algorithm chosen here)
+- Cloudflare Workers secrets and Secrets Store documentation [VERIFY: exact pages and current behaviour; not checked, no internet access while writing this ADR]
