@@ -25,13 +25,13 @@ Cloudflare offers four candidate homes: Durable Objects (DO) with their SQLite-b
 - Pros:
   - Single-threaded execution per object gives serialized writes without a distributed lock; version checks are simple.
   - Isolation is structural: each tenant maps to its own object and its own storage.
-  - Ciphertext and metadata sit together, so one transaction covers both (`ctx.storage.transactionSync()`, https://developers.cloudflare.com/durable-objects/api/sql-storage/).
+  - Ciphertext and metadata sit together, so one transaction covers both (`ctx.storage.transactionSync()`, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
   - Fits the access pattern: a tenant's reads and writes concentrate in one place.
 - Cons:
-  - One object is a single location; latency depends on where it was placed [UNVERIFIED: placement behaviour not checked].
-  - Hot tenants are bounded by a single object's throughput (per-object storage 10 GB paid / 1 GB free; https://developers.cloudflare.com/durable-objects/platform/limits/) [UNVERIFIED: per-object request throughput not checked].
+  - One object is a single location; latency depends on where it was placed: an object is provisioned geographically close to where it is first requested (https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/), and placement can be influenced with a location hint or restricted with a jurisdiction (https://developers.cloudflare.com/durable-objects/reference/data-location/).
+  - Hot tenants are bounded by a single object's throughput (per-object storage 10 GB paid / 1 GB free; https://developers.cloudflare.com/durable-objects/platform/limits/; an individual object has a soft limit of 1,000 requests per second, and heavier handlers get less).
   - Cross-tenant queries (for example "list all secrets expiring this week") need a fan-out or a separate index.
-  - Operators must learn the DO lifecycle (alarms, eviction, storage limits) [UNVERIFIED: not checked].
+  - Operators must learn the DO lifecycle (alarms, https://developers.cloudflare.com/durable-objects/api/alarms/; hibernation after about 10 s idle and eviction after 70-140 s of inactivity, so in-memory state is lost, https://developers.cloudflare.com/durable-objects/concepts/durable-object-lifecycle/; storage limits, https://developers.cloudflare.com/durable-objects/platform/limits/).
 
 ### Option B: D1 (managed SQLite) with a shared schema and tenant_id column
 
@@ -40,16 +40,16 @@ Cloudflare offers four candidate homes: Durable Objects (DO) with their SQLite-b
   - Single database is simple to back up and to describe in a runbook.
   - Good fit for the audit log and admin metadata.
 - Cons:
-  - Isolation is a convention enforced in query code; one missing filter leaks data. Row-level policy is not a substitute here [UNVERIFIED: not checked].
-  - Write concurrency and consistency semantics across replicas need careful reading before relying on read-after-write from replicas [UNVERIFIED: D1 replication semantics not checked].
-  - Database size and per-query limits apply to the whole shared store [UNVERIFIED: D1 limits not checked].
+  - Isolation is a convention enforced in query code; one missing filter leaks data. Row-level policy is not a substitute here [UNVERIFIED: project design judgement; D1 is SQLite and its docs describe no row-level security feature, but absence was not exhaustively checked].
+  - Write concurrency and consistency semantics across replicas need careful reading before relying on read-after-write from replicas (D1 read replicas are asynchronously updated copies; writes go to the primary, and only the Sessions API gives sequential consistency within a session; without it queries run on the primary only, https://developers.cloudflare.com/d1/best-practices/read-replication/).
+  - Database size and per-query limits apply to the whole shared store (D1: 10 GB maximum database size on Workers Paid, 500 MB on Free, and 100 KB maximum SQL statement length, https://developers.cloudflare.com/d1/platform/limits/).
 
 ### Option C: Workers KV
 
 - Pros:
   - Very simple API; global read caching suits configuration-like, rarely changed data.
 - Cons:
-  - Eventually consistent: a write may not be visible at all edge locations for a period [UNVERIFIED: propagation time not checked]. This directly violates the rotation requirement.
+  - Eventually consistent: a write may not be visible at all edge locations for a period (KV changes are usually visible immediately where made, but may take 60 seconds or more to appear elsewhere because of cached copies, https://developers.cloudflare.com/kv/concepts/how-kv-works/). This directly violates the rotation requirement.
   - No transactions and no compare-and-set on versions.
   - Not a good place to put security-relevant state that must be exact.
 
@@ -60,7 +60,7 @@ Cloudflare offers four candidate homes: Durable Objects (DO) with their SQLite-b
   - No per-object size concerns at the scale we need.
 - Cons:
   - Object-level semantics, not transactional updates; metadata and version pointers must live elsewhere, so we would still need a second store.
-  - Overkill for kilobyte-sized records; list and access patterns are not what we need for per-secret reads [UNVERIFIED: R2 listing consistency not checked].
+  - Overkill for kilobyte-sized records; list and access patterns are not what we need for per-secret reads (note R2 itself is strongly consistent for read-after-write and listings, so consistency is not the objection, https://developers.cloudflare.com/r2/reference/consistency/).
 
 ## Decision Outcome
 
@@ -70,7 +70,7 @@ Reasons:
 
 1. Serialized execution inside one object gives us compare-and-set on versions without extra locking, which is the consistency property rotation needs.
 2. Isolation is structural: the tenant boundary is the object boundary, so a bug in a query cannot read another tenant's rows.
-3. Ciphertext and metadata are written in one transaction, so a secret is never half-updated (`ctx.storage.transactionSync()`, https://developers.cloudflare.com/durable-objects/api/sql-storage/).
+3. Ciphertext and metadata are written in one transaction, so a secret is never half-updated (`ctx.storage.transactionSync()`, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
 
 Use the other engines only for their strengths:
 
@@ -96,14 +96,14 @@ Snapshots to R2 run on a schedule and are themselves encrypted with a key that i
 
 ### Risks
 
-- Per-object storage and throughput limits may cap very large vaults (10 GB per SQLite-backed object on Workers Paid, 1 GB on Free; 2 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
+- Per-object storage and throughput limits may cap very large vaults (10 GB per SQLite-backed object on Workers Paid, 1 GB on Free; 8 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
 - Restore from R2 snapshots is a manual or scripted procedure we must build and rehearse; an untested backup is not a backup.
-- If Cloudflare changes DO storage or billing behaviour, the cost model changes with it [UNVERIFIED: pricing not checked].
+- If Cloudflare changes DO storage or billing behaviour, the cost model changes with it (DO pricing is request, compute-duration and storage based and differs by plan, https://developers.cloudflare.com/durable-objects/platform/pricing/). [UNVERIFIED: no cost estimate for this product has been made].
 
 ## Open Questions
 
-- Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? (DO SQLite point-in-time recovery to any point in the last 30 days exists, https://developers.cloudflare.com/durable-objects/api/sql-storage/) [UNVERIFIED: plan availability not checked]
-- What is the maximum secret size we accept, and does it keep each object well inside storage limits? (see 2 MB row limit, https://developers.cloudflare.com/durable-objects/platform/limits/)
+- Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? (DO SQLite point-in-time recovery to any point in the last 30 days exists, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/; no plan restriction is documented on the storage API or pricing pages)
+- What is the maximum secret size we accept, and does it keep each object well inside storage limits? (see 8 MB row limit, https://developers.cloudflare.com/durable-objects/platform/limits/)
 - Where do the per-tenant data keys live, and does a Secrets Store binding or a separate key service hold the master key? (See the key-management ADR.)
 - How do cross-tenant admin listings work without weakening isolation?
 - Do we shard a single tenant across multiple objects when a vault grows, and if so, how is version ordering kept?
@@ -111,8 +111,8 @@ Snapshots to R2 run on a schedule and are themselves encrypted with a key that i
 ## References
 
 - ADR-0001 and ADR-0002 in this directory (project scope and encryption model), if present in the repository.
-- Cloudflare Durable Objects documentation, SQLite storage backend: https://developers.cloudflare.com/durable-objects/api/sql-storage/ (SQLite GA, April 2025).
-- Cloudflare D1 documentation: consistency, replicas, and limits [UNVERIFIED: not checked].
-- Cloudflare Workers KV documentation: consistency model and propagation [UNVERIFIED: not checked].
-- Cloudflare R2 documentation: S3 compatibility and consistency for listings [UNVERIFIED: not checked].
+- Cloudflare Durable Objects documentation, SQLite storage backend: https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/ (SQLite GA, April 2025).
+- Cloudflare D1 documentation: read replication (https://developers.cloudflare.com/d1/best-practices/read-replication/) and limits (https://developers.cloudflare.com/d1/platform/limits/)
+- Cloudflare Workers KV documentation: consistency model and propagation (https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+- Cloudflare R2 documentation: consistency model (https://developers.cloudflare.com/r2/reference/consistency/)
 - Michael Nygard and the MADR template, for the section structure used here.

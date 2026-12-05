@@ -45,13 +45,13 @@ Each secret version gets a fresh random 256-bit DEK. The DEK encrypts the value.
 ### Option D: External key-management service called on every operation
 
 - Pros: key custody and audit sit outside the Worker.
-- Cons: adds a dependency and a network hop per read. We have not verified which Cloudflare-native key services are available to this account [UNVERIFIED: not checked]. Deferred until there is a concrete need.
+- Cons: adds a dependency and a network hop per read. We have not verified which Cloudflare-native key services are available to this account [UNVERIFIED: the Secrets Store, Workers and Durable Objects docs describe no Cloudflare-native KMS/HSM key service, but the account's available products were not enumerated]. Deferred until there is a concrete need.
 
 ## Decision Outcome
 
 Choose Option B. Details:
 
-- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to D1, KV, R2 or logs. It is loaded once per isolate [UNVERIFIED: isolate lifetime and caching behaviour not checked] and carries a `kekId`.
+- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kekId`.
 - **DEK.** A 256-bit key from `crypto.getRandomValues`, generated per secret version and used for that version only. It exists in plaintext only in request memory.
 - **Algorithm.** AES-256-GCM through `crypto.subtle` (WebCrypto), with the default 128-bit authentication tag. The same primitive wraps the DEK, so the audit surface stays small.
 - **Nonces.** A fresh random 96-bit IV for every encryption, from `crypto.getRandomValues`. Two IVs per version: one for the DEK wrap, one for the value. NIST SP 800-38D limits random-IV use to about 2^32 invocations per key. Every DEK wrap is a KEK invocation, so the service tracks a KEK usage counter and forces a KEK rotation well before that bound. Setting the threshold is an open question below.
@@ -78,15 +78,15 @@ Choose Option B. Details:
 ### Risks
 
 - Nonce reuse under one KEK would be catastrophic. Mitigation: random IVs from `crypto.getRandomValues`, a usage counter, and a test that asserts IV uniqueness per encryption call.
-- A stale isolate might keep using a retired KEK. Mitigation: a KEK id lookup on each load and a bounded cache lifetime [UNVERIFIED: Secrets Store update propagation not checked].
-- Durable Objects or D1 may have size or row limits that affect the record format (DO SQLite: 2 MB max row/BLOB; https://developers.cloudflare.com/durable-objects/platform/limits/).
+- A stale isolate might keep using a retired KEK. Mitigation: a KEK id lookup on each load and a bounded cache lifetime [UNVERIFIED: the docs say editing a secret replaces the value "in all services using the secret" (https://developers.cloudflare.com/secrets-store/manage-secrets/how-to/) but give no propagation time, and do not say how long a running isolate keeps a previously fetched value].
+- Durable Objects or D1 may have size or row limits that affect the record format (DO SQLite: 8 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
 
 ## Open Questions
 
 - What KEK usage threshold triggers rotation? A conservative bound well below 2^32 should be chosen and documented.
 - Should the owner id be bound in AAD, or only the secret id and version? Binding the owner blocks cross-tenant moves but complicates ownership transfer.
-- Is AES-KW (RFC 3394) preferable for DEK wrapping to avoid per-wrap nonces? It is simpler to reason about, but availability through WebCrypto in Workers must be checked [UNVERIFIED: AES-KW listed as supported by a third-party mirror of the Workers docs and implemented in workerd; official table not seen].
-- Where should rewrap jobs run: a Durable Object alarm, a Cron Trigger, or a manual CLI command [UNVERIFIED: not checked].
+- Is AES-KW (RFC 3394) preferable for DEK wrapping to avoid per-wrap nonces? It is simpler to reason about, but availability through WebCrypto in Workers (the official supported-algorithms table lists AES KW with generateKey, wrapKey/unwrapKey, exportKey and importKey, https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
+- Where should rewrap jobs run: a Durable Object alarm, a Cron Trigger, or a manual CLI command. Facts: a Durable Object can schedule one alarm at a time with at-least-once execution (https://developers.cloudflare.com/durable-objects/api/alarms/); Cron Triggers run a Worker `scheduled()` handler on a cron expression (https://developers.cloudflare.com/workers/configuration/cron-triggers/).
 - Do we need a per-tenant KEK later, to support Option C for specific customers?
 
 ## References

@@ -7,7 +7,7 @@
 
 ## Context
 
-secrets stores API keys and secrets encrypted at rest and returns plaintext only to authorised callers. Every request path (web, CLI, short-lived machine tokens) passes through Workers, Durable Objects and storage bindings. Default instrumentation tends to capture request URLs, headers, bodies and exception objects [UNVERIFIED: Workers Logs documents per-request invocation logs and console output, with a `redact_query_string` option for URLs (https://developers.cloudflare.com/workers/observability/logs/workers-logs/); capture of headers and bodies by default was not confirmed]. Any of these can contain a secret: a `POST` body that carries a new key, an `Authorization` header with a short-lived token, or a decrypted value embedded in an exception message.
+secrets stores API keys and secrets encrypted at rest and returns plaintext only to authorised callers. Every request path (web, CLI, short-lived machine tokens) passes through Workers, Durable Objects and storage bindings. Default instrumentation tends to capture request URLs, headers, bodies and exception objects (Workers Logs emits one invocation log per request with "details such as the Request, Response, and related metadata", and the Fetch message is the method and URL: https://developers.cloudflare.com/workers/observability/logs/workers-logs/) [UNVERIFIED: the page does not list which request and response fields, in particular headers and bodies, an invocation log carries; assume they can be present until tested]. Any of these can contain a secret: a `POST` body that carries a new key, an `Authorization` header with a short-lived token, or a decrypted value embedded in an exception message.
 
 Logs are copied to more places than the primary store (dashboards, retention archives, support tickets, third-party tools). A leak there breaks the core guarantee of the product, so observability must be designed around secrets rather than bolted on afterwards.
 
@@ -29,7 +29,7 @@ Operators still need signal: errors, latency, failed authentication, and anomalo
 Use platform logging and tracing as provided; developers avoid logging sensitive values.
 
 - Pros: no extra code; simplest to start.
-- Cons: request bodies and headers are not redacted by default [UNVERIFIED: console output is stored as written; header and body capture not confirmed (https://developers.cloudflare.com/workers/observability/logs/workers-logs/)]. One careless `console.log(err)` leaks a value. Depends on memory and review, which fails the secure-by-default driver.
+- Cons: request bodies and headers are not redacted by default (the Workers Logs page documents no redaction feature; the only controls are `invocation_logs = false` and `head_sampling_rate`: https://developers.cloudflare.com/workers/observability/logs/workers-logs/). One careless `console.log(err)` leaks a value. Depends on memory and review, which fails the secure-by-default driver.
 
 ### Option B: Typed allowlist logger with redaction backstop
 
@@ -54,7 +54,7 @@ Adopt a hosted tracing and error product with SDK auto-instrumentation.
 
 ## Decision Outcome
 
-Choose Option B. Use platform features only for data that cannot carry values, such as request counts, status codes and latency (assumed available [UNVERIFIED: Workers metrics/analytics availability not checked]).
+Choose Option B. Use platform features only for data that cannot carry values, such as request counts, status codes and latency (available: Workers metrics show request, error and subrequest counts, invocation statuses, CPU time and duration; https://developers.cloudflare.com/workers/observability/metrics-and-analytics/).
 
 1. **Allowlist, not blocklist.** Log entries are built from a typed schema: `ts`, `level`, `event`, `request_id`, `route` (template such as `/v1/secrets/:id`, never the expanded path), `status`, `duration_ms`, `subject_id`, `secret_id` (opaque ID only), `error_code`. The log function accepts no other keys.
 2. **No bodies, no headers, no query strings.** `Authorization`, `Cookie` and custom headers are never logged, including in error paths.
@@ -98,7 +98,7 @@ Errors use the sanitised shape in point 4. Automatic exception capture of reques
 ### Risks
 
 - Allowlist drift: developers bypass the logger. Mitigation: lint rule and canary tests.
-- Platform runtime logs may record request URLs or exception details [UNVERIFIED: whether invocation logs record full URLs was not confirmed; `redact_query_string` exists (https://developers.cloudflare.com/workers/observability/logs/workers-logs/)].
+- Platform runtime logs may record request URLs or exception details (confirmed: the Fetch invocation message is `<Method> <URL>`, and the page documents no query-string redaction option, so the invocation log must be disabled with `invocation_logs = false` or secrets must never appear in URLs: https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 - Cloudflare log export and tail features may have limits or pricing that change. Workers Logs retention is 7 days at most (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 - Audit storage grows over time; retention needs a cost decision.
 

@@ -5,7 +5,7 @@
 
 ## Context
 
-secrets is an open-source service for storing API keys and secrets with simple, secure defaults. It runs on Cloudflare primitives (Workers, Durable Objects, D1, KV, R2, Secrets Store). [UNVERIFIED: product names confirmed to exist; Secrets Store was beta at launch and its current maturity was not confirmed] Humans use a web UI and a CLI. Machines use scoped, short-lived tokens. The project is operated by flisk-sh. It is related to the Flisk Account service and the Flisk browser, which are separate codebases. Their licences are out of scope here.
+secrets is an open-source service for storing API keys and secrets with simple, secure defaults. It runs on Cloudflare primitives (Workers, Durable Objects, D1, KV, R2, Secrets Store). (Secrets Store is documented as "Available in open beta", with one store and 100 secrets per account: https://developers.cloudflare.com/secrets-store/) Humans use a web UI and a CLI. Machines use scoped, short-lived tokens. The project is operated by flisk-sh. It is related to the Flisk Account service and the Flisk browser, which are separate codebases. Their licences are out of scope here.
 
 Because the project handles credentials, four things matter more than usual. Users must be able to read and audit the code. They must be able to self-host without legal friction. Vulnerability reports must reach maintainers privately. The project needs a clear rule for what contributors give us and what dependencies we may pull in.
 

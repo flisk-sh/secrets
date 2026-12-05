@@ -11,7 +11,7 @@ ADR-0007 covers human sign-in through Flisk Account, and ADR-0008 covers machine
 
 The Flisk browser is adding a local passkey provider. Passkey private keys are held by the platform authenticator on the user's machine and are not exported by design. So the browser can act as a passkey provider, but secrets must not expect to receive or store passkey private keys in the first place.
 
-Cloudflare assumptions for the client side: a CLI and SDK talk to Workers over HTTPS [UNVERIFIED: custom domain and TLS termination behaviour not checked]; short-lived tokens are checked per request with no session state held in the Worker (CPU limits: 10 ms per invocation on Free; 30 s default, up to 5 min on Paid; waiting on I/O does not count) (https://developers.cloudflare.com/workers/platform/limits/) [UNVERIFIED: verification cost at expected volume]; CORS can be restricted per origin for browser callers [UNVERIFIED: not found in docs that Workers has no platform CORS default; assumed].
+Cloudflare assumptions for the client side: a CLI and SDK talk to Workers over HTTPS [UNVERIFIED: custom domain and TLS termination behaviour not checked]; short-lived tokens are checked per request with no session state held in the Worker (CPU time per HTTP request: 10 ms on Free; 30 s default, up to 5 min on Paid; waiting on network I/O does not count) (https://developers.cloudflare.com/workers/platform/limits/) [UNVERIFIED: verification cost at expected volume]; CORS can be restricted per origin for browser callers [UNVERIFIED: not found in docs that Workers has no platform CORS default; assumed].
 
 ## Decision Drivers
 
@@ -108,5 +108,5 @@ We choose **Option B**, with Option C and Option D rejected.
 - ADR-0008: Machine access and tokens
 - ADR-0009: Authorization model
 - ADR-0011: Audit log
-- Cloudflare Workers, Durable Objects, D1, KV, Secrets Store documentation [UNVERIFIED: per-product limits and plan requirements; D1 10 GB per database, DO about 1,000 req/s soft limit, Secrets Store open beta confirmed in related ADRs]
+- Cloudflare Workers, Durable Objects, D1, KV, Secrets Store documentation (checked 2026-12-05: D1 10 GB per database on Paid, https://developers.cloudflare.com/d1/platform/limits/; DO soft limit 1,000 req/s per object, https://developers.cloudflare.com/durable-objects/platform/limits/; Secrets Store open beta, https://developers.cloudflare.com/secrets-store/; Workers CPU limits, https://developers.cloudflare.com/workers/platform/limits/)
 - WebAuthn Level 3 and the PRF extension [UNVERIFIED: sources conflict on versions; caniuse lists PRF in Chrome 116+, Firefox 139+ and reports Safari/iOS gaps, with cross-device Safari flow failing; authenticators need hmac-secret] (https://caniuse.com/mdn-api_credentialscontainer_get_publickey_option_extensions_prf)
