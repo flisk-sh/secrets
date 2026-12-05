@@ -33,7 +33,7 @@ ZK mode changes what the server can do. Machine tokens, sharing, recovery and se
 The client asks the authenticator for the PRF extension output tied to a passkey credential, runs it through HKDF-SHA-256 with a vault-specific salt and info label, and uses the result as a 256-bit AES-GCM key-encryption key. Each secret is encrypted in the client, and the server stores only ciphertext and wrapped keys.
 
 - Pros: no passphrase to remember; the key stays in the authenticator and the platform keychain; phishing-resistant unlock; strong entropy by construction.
-- Cons: PRF support depends on the authenticator and browser, which we have not verified across the platforms we target [UNVERIFIED: secondary sources (caniuse) list desktop Chrome 116+ and Firefox desktop 139+ as supporting PRF, with conflicting reports for Safari/iOS cross-device flows and Firefox for Android; primary W3C/vendor pages could not be fetched, so the per-platform matrix is still open]. Losing every enrolled passkey loses the vault unless a second recovery path exists. Multiple devices need either synced passkeys or a wrapped copy of the key per device.
+- Cons: PRF support depends on the authenticator and browser, which we have not verified across the platforms we target [UNVERIFIED: secondary sources (caniuse) list desktop Chrome 116+ and Firefox desktop 139+ as supporting PRF, with conflicting reports for Safari/iOS cross-device flows and Firefox for Android; re-checked on 2026-12-05: w3.org, w3c.github.io and developer.mozilla.org were unreachable from this environment (proxy), so no primary WebAuthn/vendor page was read; the per-platform matrix is still open]. Losing every enrolled passkey loses the vault unless a second recovery path exists. Multiple devices need either synced passkeys or a wrapped copy of the key per device.
 
 ### Option C: Client-side encryption with a user passphrase (Argon2id or PBKDF2 KDF)
 
@@ -102,12 +102,12 @@ Phase 1 is the client library and the passphrase path only, with a CLI and web c
 - Should the passphrase KDF be Argon2id via a vetted WASM library, or PBKDF2 via WebCrypto with a high iteration count? This needs a benchmark on the slowest target device.
 - Is a per-device wrapped DEK preferable to relying on synced passkeys across devices?
 - Should the server offer a search index over ZK secret names, encrypted client-side, or leave names in plaintext metadata?
-- What is the exact PRF availability matrix across the browsers and platforms we support [UNVERIFIED: needs primary-source check of W3C/vendor release notes]?
+- What is the exact PRF availability matrix across the browsers and platforms we support [UNVERIFIED: needs primary-source check of W3C/vendor release notes; primary hosts unreachable on 2026-12-05]?
 
 ## References
 
 - ADR-0004: Envelope encryption for stored secrets (this repository).
-- W3C Web Authentication (WebAuthn) Level 3, including the PRF extension. Browser and authenticator support is not verified here [UNVERIFIED: W3C spec page could not be fetched].
+- W3C Web Authentication (WebAuthn) Level 3, including the PRF extension. Browser and authenticator support is not verified here [UNVERIFIED: W3C spec page (https://www.w3.org/TR/webauthn-3/) unreachable from this environment on 2026-12-05].
 - RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF).
 - RFC 9106: Argon2 memory-hard function (background for Argon2id).
 - NIST SP 800-38D: Galois/Counter Mode IV and invocation limits.
