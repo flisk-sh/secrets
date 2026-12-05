@@ -50,7 +50,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 
 - **TB1 Browser to Worker.** TLS, strict cookies or bearer handling, Content Security Policy. Untrusted input crosses here.
 - **TB2 CLI or machine client to Worker.** TLS, bearer tokens with scope and expiry. The client may be a developer laptop or a CI runner.
-- **TB3 Worker to Durable Object.** Internal binding [UNVERIFIED: not checked]. We treat the DO as holding per-tenant state and serialising writes.
+- **TB3 Worker to Durable Object.** Internal binding: the Worker obtains a Durable Object stub through the `DurableObjectNamespace` on its `env` bindings (https://developers.cloudflare.com/durable-objects/api/namespace/), not through a public route we expose. We treat the DO as holding per-tenant state and serialising writes.
 - **TB4 Worker or DO to storage (D1, KV, R2).** Storage is assumed readable by anyone with platform access. Confidentiality here depends on encryption, not on storage ACLs.
 - **TB5 Worker to KEK source (Secrets Store or Worker secret).** The most sensitive crossing. Only the code path that decrypts may reach it.
 - **TB6 Flisk Account to secrets.** Signed identity assertions. We trust the signature and expiry, not the presence of a header.
@@ -64,7 +64,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **Compromised token:** tokens are short-lived, scoped to specific secrets or operations, and revocable by key ID. Refresh is tied to a user session, not to the machine token.
 - **Plaintext in logs:** a single redaction path, with tests that fail the build if a known test value appears in log output or error messages.
 - **XSS in the web UI:** strict CSP without inline scripts, no `eval`, `HttpOnly` and `SameSite` cookies, values shown only on explicit user action and masked by default, and output escaping in one place.
-- **Supply chain (partial):** lockfiles committed, dependencies reviewed for install scripts, GitHub Actions pinned to commit SHAs, and build provenance where the platform supports it [UNVERIFIED: provenance support not checked].
+- **Supply chain (partial):** lockfiles committed, dependencies reviewed for install scripts, GitHub Actions pinned to commit SHAs, and build provenance where the platform supports it [UNVERIFIED: no Workers Builds or deploy documentation checked (https://developers.cloudflare.com/workers/ci-cd/builds/) mentions build provenance or attestation; any provenance would come from our own GitHub Actions workflow, not from Cloudflare].
 - **Silent audit-log edits (partial):** audit entries are hash-chained, so deletion or reordering is detectable by an external check. This does not prevent deletion by someone who controls storage entirely.
 - **Insider reading values with ordinary access:** the operator role cannot list or read plaintext through the admin API. Reading values requires a user or machine token with the right scope, and every read is logged as an access event. The log entry records who read what and when, and never contains the value.
 
@@ -107,7 +107,7 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 
 **Bad:** operators can still reach the KEK in principle, unless operations are split (see Open Questions). Users must accept that the service cannot protect a value from its own reader.
 
-**Risks:** the Cloudflare platform assumptions are only partly verified in this document [UNVERIFIED: Workers secrets are not readable after being set (https://developers.cloudflare.com/workers/configuration/secrets/); other assumptions unchecked]. A future change to Secrets Store or DO behaviour could invalidate the TB5 and TB3 analysis. Supply-chain controls reduce but do not eliminate risk.
+**Risks:** the Cloudflare platform assumptions are only partly verified in this document (checked: Workers secret values are not visible in Wrangler or the dashboard after being set, https://developers.cloudflare.com/workers/configuration/secrets/; Secrets Store values cannot be decrypted or accessed via API or dashboard once added, https://developers.cloudflare.com/secrets-store/manage-secrets/; the Worker runtime itself can of course read both). A future change to Secrets Store or DO behaviour could invalidate the TB5 and TB3 analysis. Supply-chain controls reduce but do not eliminate risk.
 
 ## Open Questions
 
@@ -123,4 +123,4 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 - MADR template, for section structure
 - OWASP Application Security Verification Standard, for control wording
 - Microsoft STRIDE, for the attacker categories used above
-- Cloudflare Workers, Durable Objects, D1, KV, R2 and Secrets Store documentation (https://developers.cloudflare.com/secrets-store/) [UNVERIFIED: not every capability referenced was checked]
+- Cloudflare Workers, Durable Objects, D1, KV, R2 and Secrets Store documentation (https://developers.cloudflare.com/secrets-store/, https://developers.cloudflare.com/durable-objects/, https://developers.cloudflare.com/workers/configuration/secrets/); pages re-read 2026-12-05
