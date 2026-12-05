@@ -5,7 +5,7 @@ Date: 2026-12
 
 ## Context
 
-secrets is a small open-source service for storing API keys and similar secrets. It runs on Cloudflare (Workers, Durable Objects, D1, KV, R2, and possibly Secrets Store [VERIFY]). Humans use a web UI and a CLI. Machines use short-lived, scoped tokens. Identity comes from Flisk Account (GitHub sign-in, short-lived signed tokens). The Flisk browser may later act as a local passkey provider in front of the same flows.
+secrets is a small open-source service for storing API keys and similar secrets. It runs on Cloudflare (Workers, Durable Objects, D1, KV, R2, and possibly Secrets Store (open beta; https://developers.cloudflare.com/secrets-store/)). Humans use a web UI and a CLI. Machines use short-lived, scoped tokens. Identity comes from Flisk Account (GitHub sign-in, short-lived signed tokens). The Flisk browser may later act as a local passkey provider in front of the same flows.
 
 This ADR defines what we are defending, from whom, across which boundaries, and what we are knowingly not defending. Other ADRs decide the mechanisms. This one decides the scope those mechanisms must cover.
 
@@ -50,9 +50,9 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 
 - **TB1 Browser to Worker.** TLS, strict cookies or bearer handling, Content Security Policy. Untrusted input crosses here.
 - **TB2 CLI or machine client to Worker.** TLS, bearer tokens with scope and expiry. The client may be a developer laptop or a CI runner.
-- **TB3 Worker to Durable Object.** Internal binding [VERIFY]. We treat the DO as holding per-tenant state and serialising writes.
+- **TB3 Worker to Durable Object.** Internal binding [UNVERIFIED: not checked]. We treat the DO as holding per-tenant state and serialising writes.
 - **TB4 Worker or DO to storage (D1, KV, R2).** Storage is assumed readable by anyone with platform access. Confidentiality here depends on encryption, not on storage ACLs.
-- **TB5 Worker to KEK source (Secrets Store or Worker secret [VERIFY]).** The most sensitive crossing. Only the code path that decrypts may reach it.
+- **TB5 Worker to KEK source (Secrets Store or Worker secret).** The most sensitive crossing. Only the code path that decrypts may reach it.
 - **TB6 Flisk Account to secrets.** Signed identity assertions. We trust the signature and expiry, not the presence of a header.
 - **TB7 Cloudflare control plane to deployment.** Dashboard, API tokens, and deploy credentials. Sits above everything else.
 - **TB8 Build and dependencies to runtime.** Any code we ship is trusted at runtime. Lockfiles and pinned actions shrink this boundary but do not remove it.
@@ -64,7 +64,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **Compromised token:** tokens are short-lived, scoped to specific secrets or operations, and revocable by key ID. Refresh is tied to a user session, not to the machine token.
 - **Plaintext in logs:** a single redaction path, with tests that fail the build if a known test value appears in log output or error messages.
 - **XSS in the web UI:** strict CSP without inline scripts, no `eval`, `HttpOnly` and `SameSite` cookies, values shown only on explicit user action and masked by default, and output escaping in one place.
-- **Supply chain (partial):** lockfiles committed, dependencies reviewed for install scripts, GitHub Actions pinned to commit SHAs, and build provenance where the platform supports it [VERIFY].
+- **Supply chain (partial):** lockfiles committed, dependencies reviewed for install scripts, GitHub Actions pinned to commit SHAs, and build provenance where the platform supports it [UNVERIFIED: provenance support not checked].
 - **Silent audit-log edits (partial):** audit entries are hash-chained, so deletion or reordering is detectable by an external check. This does not prevent deletion by someone who controls storage entirely.
 - **Insider reading values with ordinary access:** the operator role cannot list or read plaintext through the admin API. Reading values requires a user or machine token with the right scope, and every read is logged as an access event. The log entry records who read what and when, and never contains the value.
 
@@ -107,7 +107,7 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 
 **Bad:** operators can still reach the KEK in principle, unless operations are split (see Open Questions). Users must accept that the service cannot protect a value from its own reader.
 
-**Risks:** the Cloudflare platform assumptions are not verified in this document [VERIFY]. A future change to Secrets Store or DO behaviour could invalidate the TB5 and TB3 analysis. Supply-chain controls reduce but do not eliminate risk.
+**Risks:** the Cloudflare platform assumptions are only partly verified in this document [UNVERIFIED: Workers secrets are not readable after being set (https://developers.cloudflare.com/workers/configuration/secrets/); other assumptions unchecked]. A future change to Secrets Store or DO behaviour could invalidate the TB5 and TB3 analysis. Supply-chain controls reduce but do not eliminate risk.
 
 ## Open Questions
 
@@ -123,4 +123,4 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 - MADR template, for section structure
 - OWASP Application Security Verification Standard, for control wording
 - Microsoft STRIDE, for the attacker categories used above
-- Cloudflare Workers, Durable Objects, D1, KV, R2 and Secrets Store documentation [VERIFY each capability referenced]
+- Cloudflare Workers, Durable Objects, D1, KV, R2 and Secrets Store documentation (https://developers.cloudflare.com/secrets-store/) [UNVERIFIED: not every capability referenced was checked]

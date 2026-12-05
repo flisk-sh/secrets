@@ -12,7 +12,7 @@ Today, API keys for small teams and solo developers usually live in `.env` files
 
 Before writing more design ADRs, we need a fixed statement of what the service is and is not. Without it, every later decision (data model, token design, UI, pricing of storage) will drift toward whatever feature someone asks for next.
 
-Building blocks we expect to rely on are Cloudflare Workers for the API, Durable Objects for per-secret serialisation of writes, D1 for metadata and the audit log, KV for read-mostly configuration, R2 for large encrypted blobs if ever needed, and Secrets Store for the platform-level master key material [VERIFY: each capability above, its availability on the intended plan, and its limits]. None of these are assumed to provide hardware-backed key protection; see the non-goals below [VERIFY: hardware-backed key protection offered by each of these products].
+Building blocks we expect to rely on are Cloudflare Workers for the API, Durable Objects for per-secret serialisation of writes, D1 for metadata and the audit log, KV for read-mostly configuration, R2 for large encrypted blobs if ever needed, and Secrets Store for the platform-level master key material [UNVERIFIED: Workers, DO SQLite (10 GB/object paid, 1 GB free) and Secrets Store (open beta, Workers binding `secrets_store_secrets`) confirmed via search snippets of developers.cloudflare.com; plan availability and the other products' limits not checked, docs host unreachable from this session]. None of these are assumed to provide hardware-backed key protection; see the non-goals below [UNVERIFIED: no search result mentions hardware-backed key protection for these products; absence not proven].
 
 ## Decision Drivers
 
@@ -47,15 +47,15 @@ Applications call the service to encrypt, decrypt, sign or wrap data with manage
 
 - Good, because it has a strong cryptographic story and real demand in some organisations.
 - Bad, because it needs key-lifecycle semantics, policy engines and audit guarantees far beyond a small project.
-- Bad, because hardware-backed guarantees are not something we can honestly claim on the intended Cloudflare setup [VERIFY: hardware-backed key options available to Workers].
+- Bad, because hardware-backed guarantees are not something we can honestly claim on the intended Cloudflare setup [UNVERIFIED: no hardware-backed key option for Workers found in search; not proven absent].
 
 ### Option D: Thin wrapper over a platform secret store
 
 Do not build a service. Use the Cloudflare Secrets Store directly and document conventions.
 
 - Good, because it is the least code to maintain.
-- Bad, because it gives no per-secret versioning, no sharing model for machine tokens, and no audit trail of reads that we control [VERIFY: current Secrets Store versioning, sharing and audit features].
-- Bad, because it ties the product's feature set to what one platform component offers [VERIFY: current Secrets Store feature set].
+- Bad, because it gives no per-secret versioning, no sharing model for machine tokens, and no audit trail of reads that we control [UNVERIFIED: Secrets Store audit logging of changes is confirmed (https://blog.cloudflare.com/secrets-store-beta/); no evidence found for per-secret versioning or read-audit; sharing is per-account scopes].
+- Bad, because it ties the product's feature set to what one platform component offers [UNVERIFIED: feature set still in open beta, not fully checked].
 
 ## Decision Outcome
 
@@ -75,7 +75,7 @@ Out of scope, recorded as non-goals below. This ADR does not decide the data mod
 
 - **Not a password manager.** No browser autofill, no personal logins, no secure-notes product, no sharing of identities. The password generator, if any, is a convenience for creating random secret values, not a product surface.
 - **Not a general KMS.** The service does not offer customer-facing encrypt or decrypt of arbitrary application data, and it does not offer a key-policy language.
-- **Not HSM-backed.** We make no claim of hardware key protection, FIPS validation, or tamper-resistant key storage. Master key material is protected by platform facilities and documented as software-level protection [VERIFY: the exact protection the platform gives the master key].
+- **Not HSM-backed.** We make no claim of hardware key protection, FIPS validation, or tamper-resistant key storage. Master key material is protected by platform facilities and documented as software-level protection [UNVERIFIED: exact protection of Secrets Store values not confirmed].
 - **Not a runtime injection platform at launch.** Writing secrets into a running process's environment is a later question; the first release exposes a read API and a CLI.
 - **Not a certified product.** We do not claim certifications, audits or compliance attestations. Any future review is reported as what it is.
 - **Not an upstream rotator.** We do not call provider APIs to rotate keys at OpenAI, AWS, GitHub or similar services.
@@ -101,7 +101,7 @@ Out of scope, recorded as non-goals below. This ADR does not decide the data mod
 ### Risks
 
 - Scope creep through the Flisk browser or Flisk Account work, which both touch identity and secrets.
-- Over-reliance on Cloudflare features whose limits and availability are not yet verified [VERIFY: plan-level limits for Workers, Durable Objects, D1, KV and Secrets Store].
+- Over-reliance on Cloudflare features whose limits and availability are not yet verified [UNVERIFIED: only DO SQLite limits checked (https://developers.cloudflare.com/durable-objects/platform/limits/); others not].
 - Users may mistake "secure by default" for a security certification. The docs must say plainly that it is not one.
 
 ## Open Questions
@@ -117,4 +117,4 @@ Out of scope, recorded as non-goals below. This ADR does not decide the data mod
 - ADR-0002 onwards (planned): data model, token design, key hierarchy, audit log, CLI and web surfaces.
 - Flisk Account and Flisk browser design notes (internal, not yet linked here).
 - MADR template for the section layout used in this record.
-- Cloudflare product documentation for Workers, Durable Objects, D1, KV, R2 and Secrets Store. No specific limits or prices are taken from it in this ADR [VERIFY: links and current versions when written up].
+- Cloudflare product documentation for Workers, Durable Objects, D1, KV, R2 and Secrets Store. No specific limits or prices are taken from it in this ADR (e.g. https://developers.cloudflare.com/durable-objects/platform/limits/, https://developers.cloudflare.com/secrets-store/) [UNVERIFIED: other page links and versions not re-checked].
