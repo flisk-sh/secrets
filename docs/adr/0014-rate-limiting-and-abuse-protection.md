@@ -28,22 +28,22 @@ Limits must protect the service without locking out legitimate users behind shar
 
 Configure rate-limiting rules at the zone or route level, keyed on client IP and path.
 
-- Pros: no application code; blocks traffic before it spends Worker CPU [VERIFY: edge rules are evaluated before Worker invocation]; well understood by operators.
-- Cons: keys on IP only, so it cannot limit per token or per principal; NAT and CI runners share IPs; rule configuration lives outside the repository unless managed as code [VERIFY: rate-limiting rule availability, counting window and keying options on the target plan].
+- Pros: no application code; blocks traffic before it spends Worker CPU [UNVERIFIED: evaluation order relative to Worker invocation not found in docs excerpts; note subrequests to the same zone can count as separate requests]; well understood by operators.
+- Cons: keys on IP only, so it cannot limit per token or per principal; NAT and CI runners share IPs; rule configuration lives outside the repository unless managed as code (Terraform `cloudflare_ruleset`; the old `cloudflare_rate_limit` resource is deprecated) (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/). CORRECTION: keying is not IP-only; characteristics (headers, cookies, etc.) are available, but which ones depend on plan, with the richest set on Enterprise/Advanced Rate Limiting (https://developers.cloudflare.com/waf/rate-limiting-rules/parameters/) [UNVERIFIED: exact set on the target plan].
 
 ### Option B: Application-level counters in a Durable Object per key
 
 Each principal, token, or IP-bucket maps to a Durable Object that holds a token bucket or sliding-window counter.
 
 - Pros: exact, strongly consistent counting per key; supports per-token and per-principal limits; easy to reason about.
-- Cons: one Durable Object call per limited request adds latency and cost; a hot key concentrates load on one object [VERIFY: Durable Object per-object throughput and billing model]; an attacker spraying many IPs creates many objects.
+- Cons: one Durable Object call per limited request adds latency and cost; a hot key concentrates load on one object (soft limit about 1,000 req/s per object, https://developers.cloudflare.com/durable-objects/platform/limits/) [UNVERIFIED: billing model]; an attacker spraying many IPs creates many objects.
 
 ### Option C: Workers-native rate-limit binding with approximate counters, plus Durable Objects for sensitive paths
 
 Use a platform rate-limit binding for broad, cheap, approximate limits on general traffic, and reserve exact Durable Object counters for sign-in, token issuance, and reveal.
 
 - Pros: low cost on the hot path; exact protection where it matters; both per-IP and per-principal keys are possible.
-- Cons: two mechanisms to explain and test; the binding's accuracy and window semantics must be documented and verified [VERIFY: Workers rate-limit binding existence, limits, period options and eventual-consistency behaviour].
+- Cons: two mechanisms to explain and test; the binding's accuracy and window semantics must be documented and verified (the binding exists; `period` must be 10 or 60 seconds; counts are per Cloudflare location and approximate) (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) [UNVERIFIED: exact consistency wording].
 
 ### Option D: No application limits; rely on upstream identity provider limits
 
@@ -56,13 +56,13 @@ Choose Option C, with edge WAF rules as a coarse outer layer (Option A) and Turn
 
 Layers, outermost first:
 
-1. Edge WAF rules (managed by configuration in the repository where the platform supports it) cap raw request rates per IP for the whole zone. They are a volumetric backstop, not the primary control [VERIFY: WAF rate-limiting rule management as code].
-2. Workers rate-limit binding on general API routes: per IP and per authenticated principal. Approximate counting is accepted here because the goal is cost and abuse containment, not exact fairness [VERIFY: binding keying options and approximate counting semantics].
+1. Edge WAF rules (managed by configuration in the repository where the platform supports it) cap raw request rates per IP for the whole zone. They are a volumetric backstop, not the primary control. Management as code is supported via Terraform `cloudflare_ruleset` (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/).
+2. Workers rate-limit binding on general API routes: per IP and per authenticated principal. Approximate counting is accepted here because the goal is cost and abuse containment, not exact fairness (binding takes a caller-supplied key; counting is per location and approximate) (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) [UNVERIFIED: keying details].
 3. Durable Object counters, exact, for:
    - sign-in and callback routes: per IP and per account identifier, with a global cap per IP prefix;
    - token issuance and refresh: per principal, per token family;
    - secret reveal: per token and per vault, with a stricter budget than metadata reads.
-4. Cloudflare Turnstile [VERIFY: Turnstile availability and token verification API] on the human sign-in page and on the web token-issuance form. Turnstile is not required for machine token refresh, which uses proof of possession instead (see ADR-0008).
+4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for machine token refresh, which uses proof of possession instead (see ADR-0008).
 
 Concrete starting values are placeholders to be tuned, not commitments. The defaults table lives in configuration, and every value is documented with its rationale.
 
@@ -117,4 +117,4 @@ Risks:
 - ADR-0009: Authorization model
 - ADR-0010: API design (error shapes and status codes)
 - ADR-0011: Append-only audit log
-- Cloudflare Workers rate-limiting binding, WAF rate-limiting rules, Durable Objects and Turnstile documentation [VERIFY: names, plan availability, limits and verification endpoint]
+- Cloudflare Workers rate-limiting binding, WAF rate-limiting rules, Durable Objects and Turnstile documentation (URLs inline above; checked via search excerpts, direct fetch was blocked)

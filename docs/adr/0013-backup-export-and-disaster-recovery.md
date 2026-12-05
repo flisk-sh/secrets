@@ -9,7 +9,7 @@ secrets stores secrets as envelope-encrypted records (ADR-0004). Each secret ver
 
 Three things can go wrong that backups must cover: data loss or corruption in D1 or R2 (bad migration, bad deploy, operator error), loss or lock-out of the Cloudflare account, and loss of the KEK version that wrapped a given row. This ADR decides what is backed up, how it is restored and tested, how users export their own data, and what happens when the KEK is gone. It builds on the audit log (ADR-0011), which must also be recoverable.
 
-Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 point-in-time recovery through a Time Travel style restore window [VERIFY: existence, retention length, and restore granularity], D1 export to a file or to R2 [VERIFY: command and output format], R2 object versioning or retention locks [VERIFY: availability and whether a lock can be bypassed by account admins], and Durable Objects storage having no built-in backup we can rely on [VERIFY].
+Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 point-in-time recovery through Time Travel (always on; restore to any minute within 30 days on Workers Paid, 7 days on Free; restore overwrites the database in place; no clone/fork) (https://developers.cloudflare.com/d1/reference/time-travel/), D1 export to a file or to R2 [UNVERIFIED: command and output format not checked], R2 bucket locks (available, https://developers.cloudflare.com/r2/buckets/bucket-locks/; CORRECTION: R2 object versioning appears not to be supported, PutBucketVersioning is listed unsupported in https://developers.cloudflare.com/r2/api/s3/api/ [UNVERIFIED: table garbled in excerpt]) [UNVERIFIED: whether account admins can bypass a lock], and Durable Objects storage: CORRECTION, SQLite-backed Durable Objects do have point-in-time recovery (restore to any point in the past 30 days via `getBookmarkForTime` / `onNextSessionRestoreBookmark`); KV-backed (legacy) storage does not (https://developers.cloudflare.com/durable-objects/api/storage-api/). This only helps if per-vault Durable Objects hold state beyond a coordinator role.
 
 ## Decision Drivers
 
@@ -28,7 +28,7 @@ Use D1 Time Travel style restore and R2 versioning as the single backup mechanis
 
 - Good, because it needs no custom code and no extra storage.
 - Good, because restores are fast and cover the common case of a bad migration.
-- Bad, because the restore window is finite [VERIFY] and it is not an independent copy, so a compromised or deleted account takes the backups with it.
+- Bad, because the restore window is finite (30 days paid, 7 days free) and it is not an independent copy, so a compromised or deleted account takes the backups with it.
 - Bad, because the format is tied to one vendor, which makes migration out harder.
 
 ### Option B: Scheduled logical exports of ciphertext to R2 in a separate account, plus platform PITR
@@ -54,7 +54,7 @@ Choose **Option B, with Option A as the short-term layer and Option C as a user-
 
 Concretely:
 
-1. **Two tiers of backup.** Platform PITR for the restore window [VERIFY: length] (short-window recovery from mistakes). A daily encrypted export of D1 rows and audit segments to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). Exports contain only wrapped DEKs and ciphertext. They never contain a decrypted KEK or DEK.
+1. **Two tiers of backup.** Platform PITR for the restore window (30 days on Workers Paid, 7 on Free) (short-window recovery from mistakes). A daily encrypted export of D1 rows and audit segments to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). Exports contain only wrapped DEKs and ciphertext. They never contain a decrypted KEK or DEK.
 2. **KEK version is backed up separately and never with the data.** Each KEK version has an offline break-glass copy as defined in ADR-0005. Backups store the `kid` for each row, so a restore can check that the required KEK version exists before the restore starts.
 3. **Restore drills.** Once a quarter, restore the latest export into a scratch environment, verify row counts and a sample of decryptions against a test KEK, and record the result, including elapsed time. The drill decrypts in memory and records only counts, pass/fail, checksums, and timings. It never writes plaintext to logs, reports, or the audit entry. A failed drill blocks the next scheduled rotation until it is resolved.
 4. **Encrypted export for users.** A user can download an export bundle: a versioned file with secret metadata and values, each value re-encrypted under a bundle key. The bundle key is wrapped with a recovery passphrase or a recovery key the user chooses, so the operator cannot read the bundle. Import reverses the process into the caller's own vault, re-wrapping under the current KEK. The export format is documented and open, and it is versioned from day one.
@@ -87,14 +87,14 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 
 ### Risks
 
-- Platform restore windows, export formats, or R2 retention behaviour differ from what we assume [VERIFY]. The schedule and retention figures are revisited once checked.
-- A backup account compromise could delete or overwrite exports. Mitigation: object retention locks [VERIFY], write-only credentials for the export job, and periodic checksum verification.
+- Platform restore windows, export formats, or R2 retention behaviour differ from what we assume (R2 versioning and D1 export format still [UNVERIFIED]). The schedule and retention figures are revisited once checked.
+- A backup account compromise could delete or overwrite exports. Mitigation: R2 bucket locks, write-only credentials for the export job, and periodic checksum verification.
 - A user loses their export passphrase. The bundle is then unreadable by design, and the service cannot help. The export UI must say so.
 - A bad export that looks valid (wrong `kid`, truncated file) could pass a row count check. Mitigation: the drill also decrypts a random sample and compares a stored checksum of each row.
 
 ## Open Questions
 
-- How long should daily exports be retained, and what is the cost per GB-month at that retention [VERIFY]?
+- How long should daily exports be retained, and what is the cost per GB-month at that retention [UNVERIFIED: R2 pricing not checked]?
 - Is platform PITR retention long enough for the mistakes we expect, or do we need the daily export to cover most cases?
 - Should the export bundle use a recovery passphrase, a recovery key file, or both?
 - Should restores of audit segments be replayed, or is a snapshot at export time enough for v1?
@@ -107,4 +107,4 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 - ADR-0005: Where the KEK lives, how it rotates, and break-glass (`docs/adr/0005-kek-custody-and-rotation.md`)
 - ADR-0011: Audit log (`docs/adr/0011-audit-log.md`)
 - NIST SP 800-57 Part 1, key lifecycle including key destruction and recovery (general guidance)
-- Cloudflare D1, R2, and Secrets Store documentation [VERIFY: exact pages and current behaviour; not checked, no internet access while writing this ADR]
+- Cloudflare D1 Time Travel, R2 bucket locks, Durable Objects storage API and Secrets Store documentation (URLs inline above; checked via search excerpts, direct fetch was blocked)

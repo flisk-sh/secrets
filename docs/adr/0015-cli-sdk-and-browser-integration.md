@@ -11,7 +11,7 @@ ADR-0007 covers human sign-in through Flisk Account, and ADR-0008 covers machine
 
 The Flisk browser is adding a local passkey provider. Passkey private keys are held by the platform authenticator on the user's machine and are not exported by design. So the browser can act as a passkey provider, but secrets must not expect to receive or store passkey private keys in the first place.
 
-Cloudflare assumptions for the client side: a CLI and SDK talk to Workers over HTTPS [VERIFY: Workers custom domain and TLS termination behaviour on the plan we target]; short-lived tokens are checked per request with no session state held in the Worker [VERIFY: token verification cost and CPU limits for Workers at our expected request volume]; CORS can be restricted per origin for browser callers [VERIFY: Worker-level CORS handling is ours to implement, with no platform default].
+Cloudflare assumptions for the client side: a CLI and SDK talk to Workers over HTTPS [UNVERIFIED: custom domain and TLS termination behaviour not checked]; short-lived tokens are checked per request with no session state held in the Worker (CPU limits: 10 ms per invocation on Free; 30 s default, up to 5 min on Paid; waiting on I/O does not count) (https://developers.cloudflare.com/workers/platform/limits/) [UNVERIFIED: verification cost at expected volume]; CORS can be restricted per origin for browser callers [UNVERIFIED: not found in docs that Workers has no platform CORS default; assumed].
 
 ## Decision Drivers
 
@@ -89,8 +89,8 @@ We choose **Option B**, with Option C and Option D rejected.
 ### Risks
 
 - A malicious page could trick a user into approving an origin that looks like a known site. Mitigation: show the full origin and never allow wildcard origins.
-- Environment variables are readable by same-user processes on many systems [VERIFY: platform-specific visibility of child process environments on macOS and Linux]. We accept this as a documented limit rather than a solved problem.
-- Cloudflare Workers request and CPU limits could make token verification on every SDK call slower than expected [VERIFY: current Workers limits].
+- Environment variables are readable by same-user processes on many systems [UNVERIFIED: not checked against proc(5) / macOS docs; man7.org was unreachable]. We accept this as a documented limit rather than a solved problem.
+- Cloudflare Workers request and CPU limits could make token verification on every SDK call slower than expected (see CPU limits above: https://developers.cloudflare.com/workers/platform/limits/).
 - A future feature request for "just give the browser everything" will return. This ADR is the reason to refuse it.
 
 ## Open Questions
@@ -108,5 +108,5 @@ We choose **Option B**, with Option C and Option D rejected.
 - ADR-0008: Machine access and tokens
 - ADR-0009: Authorization model
 - ADR-0011: Audit log
-- Cloudflare Workers, Durable Objects, D1, KV, Secrets Store documentation [VERIFY: exact limits and plan requirements for each, checked before implementation]
-- WebAuthn Level 3 and the PRF extension [VERIFY: current browser and authenticator support matrix]
+- Cloudflare Workers, Durable Objects, D1, KV, Secrets Store documentation [UNVERIFIED: per-product limits and plan requirements; D1 10 GB per database, DO about 1,000 req/s soft limit, Secrets Store open beta confirmed in related ADRs]
+- WebAuthn Level 3 and the PRF extension [UNVERIFIED: sources conflict on versions; caniuse lists PRF in Chrome 116+, Firefox 139+ and reports Safari/iOS gaps, with cross-device Safari flow failing; authenticators need hmac-secret] (https://caniuse.com/mdn-api_credentialscontainer_get_publickey_option_extensions_prf)

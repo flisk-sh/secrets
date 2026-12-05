@@ -30,7 +30,7 @@ The audit log is itself sensitive. It records secret names, caller identities, n
 
 ### Option B: Hash-chained entries in D1 with external checkpoints
 
-Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical serialisation). A verifier recomputes the chain. Periodic checkpoints (sequence number plus head hash) are exported to a separately controlled location, for example an R2 bucket with a retention lock [VERIFY: R2 bucket lock or retention lock availability and semantics].
+Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical serialisation). A verifier recomputes the chain. Periodic checkpoints (sequence number plus head hash) are exported to a separately controlled location, for example an R2 bucket with a bucket lock rule (rules prevent deletion and overwrite for a set period or indefinitely; prefix-scoped; strictest rule wins; takes precedence over lifecycle rules; GA since 2025-03) (https://developers.cloudflare.com/r2/buckets/bucket-locks/). [UNVERIFIED: whether account admins can remove a lock rule early; docs not read in full].
 
 - Pros: edits and deletions break the chain; checkpoints detect truncation of the tail; entries remain queryable.
 - Cons: writes must be serialised per chain, which adds contention; a bug that writes a bad hash is hard to repair; checkpoint discipline is required.
@@ -49,8 +49,8 @@ Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical seria
 
 Choose Option B, with one chain per vault. A per-vault chain keeps a global ordering for permission changes that span secrets.
 
-- Writes to a vault's chain go through the Durable Object that owns that vault, so sequence numbers are assigned in one place [VERIFY: Durable Object single-writer guarantees and per-object throughput]. Entries are stored in D1.
-- Checkpoints (sequence number plus head hash, signed with a key held in Secrets Store [VERIFY: Secrets Store availability for signing use]) are written every N entries or every T minutes to R2, under a retention lock where available [VERIFY: R2 retention lock semantics].
+- Writes to a vault's chain go through the Durable Object that owns that vault, so sequence numbers are assigned in one place (a Durable Object is a single-threaded, single-instance actor; throughput is bounded, see Consequences) (https://developers.cloudflare.com/durable-objects/platform/limits/). Entries are stored in D1.
+- Checkpoints (sequence number plus head hash, signed with a key held in Secrets Store, which is in open beta; it is a secret store, not a signing service: the Worker reads the value with `get()` and signs in-Worker with Web Crypto, so the key is not non-extractable (https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: no Secrets Store-native signing API found]) are written every N entries or every T minutes to R2, under an R2 bucket lock rule (see above).
 - A published CLI command recomputes the chain over a range and checks it against checkpoints.
 
 Entry fields: `seq`, `ts` (server time, UTC), `actor` (principal id, token id, auth method), `action` (enum: read, write, reveal, rotate, grant, revoke, deny), `target` (secret id and name, never the value), `outcome` (allowed or denied, with a reason code), `request_id`, `prev_hash`, `hash`.
@@ -74,7 +74,7 @@ Good:
 
 Bad:
 
-- Serialised writes per vault add latency and cap per-vault throughput [VERIFY: Durable Object per-object throughput].
+- Serialised writes per vault add latency and cap per-vault throughput (soft limit about 1,000 requests/s per Durable Object; about 200-500 req/s with storage writes in practice) (https://developers.cloudflare.com/durable-objects/platform/limits/, https://developers.cloudflare.com/durable-objects/best-practices/rules-of-durable-objects).
 - Fail-closed means an audit storage outage becomes a secret outage for sensitive operations.
 - Hash chains do not prevent a fully compromised operator from rewriting history before the next checkpoint. They make the rewrite detectable, not impossible.
 - More code than a plain table.
@@ -87,7 +87,7 @@ Risks:
 
 ## Retention
 
-- Full entries stay hot in D1 for 400 days [VERIFY: D1 storage limits suit this volume].
+- Full entries stay hot in D1 for 400 days [UNVERIFIED: D1 caps a database at 10 GB (paid) and 500 MB (free); account storage figure sources conflict (1 TB vs 250 GB); volume not estimated] (https://developers.cloudflare.com/d1/platform/limits/).
 - Older segments are archived to R2 as compressed files, with the chain intact, until the owner-configured retention ends.
 - Owners may choose shorter retention, but not below 90 days for reveal and rotation events.
 - Deleting a vault removes live entries but writes a final tombstone checkpoint, which is kept for the archive period.
@@ -97,7 +97,7 @@ Risks:
 - Should checkpoints be signed with a Secrets Store key, or with an owner-supplied key?
 - Do metadata reads (list, describe) need full logging, or sampled logging?
 - How is the chain carried across a vault export or migration?
-- Is an R2 retention lock sufficient as the external anchor, or is a second anchor needed? [VERIFY]
+- Is an R2 retention lock sufficient as the external anchor, or is a second anchor needed? [UNVERIFIED: depends on whether admins can remove R2 lock rules early]
 - Should machine tokens with an `audit:read` scope be allowed to read the log?
 
 ## References
@@ -105,4 +105,4 @@ Risks:
 - RFC 6962, Certificate Transparency (Merkle-tree logs and signed tree heads, as design precedent).
 - RFC 8785, JSON Canonicalization Scheme.
 - NIST SP 800-92, Guide to Computer Security Log Management.
-- Cloudflare documentation for D1, Durable Objects, R2 and Secrets Store. Not consulted directly in this draft (no internet access); every capability claim above is marked [VERIFY].
+- Cloudflare documentation for D1, Durable Objects, R2 and Secrets Store. Claims were checked via search-engine excerpts of these docs (direct page fetch was blocked); items still marked [UNVERIFIED] need a read of the primary page.
