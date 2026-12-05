@@ -37,7 +37,7 @@ Revisit option 3 only with a separate ADR once both services are built.
 
 - Which scopes the approval step needs on the app token.
 - Whether `list_audit` may include the caller's IP.
-- Whether the connector may offer a short-lived read token handoff (a reference, not a value) later. [VERIFY] against the gateway's token design.
+- Whether the connector may offer a short-lived read token handoff (a reference, not a value) later. [UNVERIFIED: internal design check against the gateway's token design, not an external fact]
 
 ## References
 

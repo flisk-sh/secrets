@@ -5,7 +5,7 @@
 
 ## Context
 
-secrets is an open-source service for storing API keys and secrets with simple, secure defaults. It runs on Cloudflare primitives (Workers, Durable Objects, D1, KV, R2, Secrets Store). [VERIFY: product names, availability and maturity of each primitive] Humans use a web UI and a CLI. Machines use scoped, short-lived tokens. The project is operated by flisk-sh. It is related to the Flisk Account service and the Flisk browser, which are separate codebases. Their licences are out of scope here.
+secrets is an open-source service for storing API keys and secrets with simple, secure defaults. It runs on Cloudflare primitives (Workers, Durable Objects, D1, KV, R2, Secrets Store). [UNVERIFIED: product names confirmed to exist; Secrets Store was beta at launch and its current maturity was not confirmed] Humans use a web UI and a CLI. Machines use scoped, short-lived tokens. The project is operated by flisk-sh. It is related to the Flisk Account service and the Flisk browser, which are separate codebases. Their licences are out of scope here.
 
 Because the project handles credentials, four things matter more than usual. Users must be able to read and audit the code. They must be able to self-host without legal friction. Vulnerability reports must reach maintainers privately. The project needs a clear rule for what contributors give us and what dependencies we may pull in.
 
@@ -41,7 +41,7 @@ The project is pre-1.0 and has no external contributors and no third-party licen
 
 1. **Public issues only.** Rejected: exposes users before a fix exists.
 2. **Email address only.** Simple, but no advisory workflow and easy to miss.
-3. **Private vulnerability reporting on the repository, plus SECURITY.md with a fallback mailbox.** Recommended. Assumes GitHub private vulnerability reporting is available for this repository. [VERIFY]
+3. **Private vulnerability reporting on the repository, plus SECURITY.md with a fallback mailbox.** Recommended. Assumes GitHub private vulnerability reporting is available for this repository (available for public repositories; a repository admin enables it; https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository).
 
 ### Contributions
 
@@ -61,7 +61,7 @@ Adopt the following.
 
 **Licence.** Apache-2.0 for all code in the secrets repository. A LICENSE file at the root and a NOTICE file naming flisk-sh. Source files carry an `SPDX-License-Identifier: Apache-2.0` header. No CLA. The licence grants no trademark rights, so the project name and logos are reserved in a short TRADEMARKS note.
 
-**Security disclosure.** SECURITY.md states supported versions, the reporting channel, and these targets: acknowledgement within [VERIFY: acknowledgement target, business days], triage within [VERIFY: triage target, business days], and a [VERIFY: coordinated disclosure window, days] coordinated disclosure window. These are project commitments, not platform guarantees, and the values are not yet set. Good-faith research is covered by a safe-harbour statement. Advisories are published through the repository's security advisory feature, and CVEs are requested when warranted. Reports touching crypto or auth go to a named maintainer rotation.
+**Security disclosure.** SECURITY.md states supported versions, the reporting channel, and these targets: acknowledgement within [UNVERIFIED: project decision, not an externally checkable fact: acknowledgement target, business days], triage within [UNVERIFIED: project decision: triage target, business days], and a [UNVERIFIED: project decision: coordinated disclosure window, days] coordinated disclosure window. These are project commitments, not platform guarantees, and the values are not yet set. Good-faith research is covered by a safe-harbour statement. Advisories are published through the repository's security advisory feature, and CVEs are requested when warranted. Reports touching crypto or auth go to a named maintainer rotation.
 
 **Contributions.** Every commit requires a `Signed-off-by` line under DCO 1.1, checked in CI. Changes under `crypto/`, `auth/` and the token issuance path need two approvals, enforced through CODEOWNERS. Test fixtures, logs and snapshots must never contain a real secret-shaped value. Logs, error messages and API responses do not include plaintext secret values by default. Secret scanning runs in CI. Any change to the encryption format needs a new ADR.
 
@@ -69,10 +69,10 @@ Adopt the following.
 - Allowed licences: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD. Anything else needs an ADR amendment or a recorded exception.
 - Denied: GPL-family, AGPL, LGPL, SSPL, BUSL, and packages with no licence.
 - Runtime dependencies are kept minimal. Each new one needs a one-line justification in its PR.
-- Encryption uses the Web Crypto API available in the Workers runtime. No hand-rolled primitives. Assumes Web Crypto support in Workers. [VERIFY]
+- Encryption uses the Web Crypto API available in the Workers runtime. No hand-rolled primitives. Web Crypto is supported in Workers (https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 - Lockfile is committed and CI installs with a frozen lockfile. Install scripts from new packages require review.
 - An automated update tool opens grouped PRs. Security updates have a target merge window.
-- Each release publishes an SBOM. Tooling choice is open. [VERIFY]
+- Each release publishes an SBOM. Tooling choice is open. [UNVERIFIED: no tooling claim made; GitHub SBOM export not checked]
 
 ## Consequences
 
@@ -106,6 +106,6 @@ Adopt the following.
 - Apache License, Version 2.0, apache.org/licenses/LICENSE-2.0
 - Developer Certificate of Origin, version 1.1, developercertificate.org
 - Open Source Initiative list of approved licences, opensource.org/licenses
-- GitHub private vulnerability reporting and security advisories documentation. [VERIFY]
-- Cloudflare Workers runtime, Web Crypto API support. [VERIFY]
+- GitHub private vulnerability reporting and security advisories documentation (https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository).
+- Cloudflare Workers runtime, Web Crypto API support (https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 - Other ADRs in docs/adr/ (not reviewed in this draft)

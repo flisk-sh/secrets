@@ -7,7 +7,7 @@
 
 ## Context
 
-secrets stores API keys and secrets encrypted at rest and returns plaintext only to authorised callers. Every request path (web, CLI, short-lived machine tokens) passes through Workers, Durable Objects and storage bindings. Default instrumentation tends to capture request URLs, headers, bodies and exception objects [VERIFY]. Any of these can contain a secret: a `POST` body that carries a new key, an `Authorization` header with a short-lived token, or a decrypted value embedded in an exception message.
+secrets stores API keys and secrets encrypted at rest and returns plaintext only to authorised callers. Every request path (web, CLI, short-lived machine tokens) passes through Workers, Durable Objects and storage bindings. Default instrumentation tends to capture request URLs, headers, bodies and exception objects [UNVERIFIED: Workers Logs documents per-request invocation logs and console output, with a `redact_query_string` option for URLs (https://developers.cloudflare.com/workers/observability/logs/workers-logs/); capture of headers and bodies by default was not confirmed]. Any of these can contain a secret: a `POST` body that carries a new key, an `Authorization` header with a short-lived token, or a decrypted value embedded in an exception message.
 
 Logs are copied to more places than the primary store (dashboards, retention archives, support tickets, third-party tools). A leak there breaks the core guarantee of the product, so observability must be designed around secrets rather than bolted on afterwards.
 
@@ -29,7 +29,7 @@ Operators still need signal: errors, latency, failed authentication, and anomalo
 Use platform logging and tracing as provided; developers avoid logging sensitive values.
 
 - Pros: no extra code; simplest to start.
-- Cons: request bodies and headers are not redacted by default [VERIFY]. One careless `console.log(err)` leaks a value. Depends on memory and review, which fails the secure-by-default driver.
+- Cons: request bodies and headers are not redacted by default [UNVERIFIED: console output is stored as written; header and body capture not confirmed (https://developers.cloudflare.com/workers/observability/logs/workers-logs/)]. One careless `console.log(err)` leaks a value. Depends on memory and review, which fails the secure-by-default driver.
 
 ### Option B: Typed allowlist logger with redaction backstop
 
@@ -54,7 +54,7 @@ Adopt a hosted tracing and error product with SDK auto-instrumentation.
 
 ## Decision Outcome
 
-Choose Option B. Use platform features only for data that cannot carry values, such as request counts, status codes and latency (assumed available [VERIFY]).
+Choose Option B. Use platform features only for data that cannot carry values, such as request counts, status codes and latency (assumed available [UNVERIFIED: Workers metrics/analytics availability not checked]).
 
 1. **Allowlist, not blocklist.** Log entries are built from a typed schema: `ts`, `level`, `event`, `request_id`, `route` (template such as `/v1/secrets/:id`, never the expanded path), `status`, `duration_ms`, `subject_id`, `secret_id` (opaque ID only), `error_code`. The log function accepts no other keys.
 2. **No bodies, no headers, no query strings.** `Authorization`, `Cookie` and custom headers are never logged, including in error paths.
@@ -62,7 +62,7 @@ Choose Option B. Use platform features only for data that cannot carry values, s
 4. **Errors are sanitised.** Reports contain error class, error code, stack frames and request ID. Messages from crypto or storage layers are replaced with fixed codes before reporting.
 5. **Low-cardinality metrics.** Labels are route template, status class, operation and result. Secret IDs, subject IDs and names are never labels.
 6. **Traces carry no payloads.** Spans record operation names and timings. Attributes follow the same allowlist as logs.
-7. **Audit events.** Every read, create, rotate and delete emits an audit event with `subject_id`, `secret_id`, `action`, time and outcome, and no value. Audit events are stored apart from debug logs with longer retention [VERIFY retention options].
+7. **Audit events.** Every read, create, rotate and delete emits an audit event with `subject_id`, `secret_id`, `action`, time and outcome, and no value. Audit events are stored apart from debug logs with longer retention. Workers Logs retain data for at most 7 days and longer configurable retention is not yet offered, so longer retention needs Logpush or our own storage (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 8. **Redaction backstop.** Any string leaving the process is scanned for known secret shapes (provider key prefixes, bearer tokens, long encoded runs). Tests must not rely on this scanner.
 9. **Canary tests in CI.** A test suite sends a known canary secret through every route and fails the build if the canary appears in captured logs, metrics, traces or error output. A lint rule forbids direct `console.*` calls outside the logger module.
 
@@ -98,8 +98,8 @@ Errors use the sanitised shape in point 4. Automatic exception capture of reques
 ### Risks
 
 - Allowlist drift: developers bypass the logger. Mitigation: lint rule and canary tests.
-- Platform runtime logs may record request URLs or exception details [VERIFY].
-- Cloudflare log export and tail features may have limits or pricing that change [VERIFY].
+- Platform runtime logs may record request URLs or exception details [UNVERIFIED: whether invocation logs record full URLs was not confirmed; `redact_query_string` exists (https://developers.cloudflare.com/workers/observability/logs/workers-logs/)].
+- Cloudflare log export and tail features may have limits or pricing that change. Workers Logs retention is 7 days at most (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 - Audit storage grows over time; retention needs a cost decision.
 
 ## Open Questions
@@ -112,6 +112,6 @@ Errors use the sanitised shape in point 4. Automatic exception capture of reques
 ## References
 
 - OWASP Logging Cheat Sheet (general guidance on what not to log).
-- Cloudflare Workers observability documentation [VERIFY].
-- Cloudflare Logpush documentation [VERIFY].
+- Cloudflare Workers observability documentation (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+- Cloudflare Logpush documentation (https://developers.cloudflare.com/workers/observability/logpush/).
 - Other ADRs in `docs/adr/` covering encryption and authentication, to be cross-linked once numbered.

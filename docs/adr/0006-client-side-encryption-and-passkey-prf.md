@@ -33,11 +33,11 @@ ZK mode changes what the server can do. Machine tokens, sharing, recovery and se
 The client asks the authenticator for the PRF extension output tied to a passkey credential, runs it through HKDF-SHA-256 with a vault-specific salt and info label, and uses the result as a 256-bit AES-GCM key-encryption key. Each secret is encrypted in the client, and the server stores only ciphertext and wrapped keys.
 
 - Pros: no passphrase to remember; the key stays in the authenticator and the platform keychain; phishing-resistant unlock; strong entropy by construction.
-- Cons: PRF support depends on the authenticator and browser, which we have not verified across the platforms we target [VERIFY]. Losing every enrolled passkey loses the vault unless a second recovery path exists. Multiple devices need either synced passkeys or a wrapped copy of the key per device.
+- Cons: PRF support depends on the authenticator and browser, which we have not verified across the platforms we target [UNVERIFIED: secondary sources (caniuse) list desktop Chrome 116+ and Firefox desktop 139+ as supporting PRF, with conflicting reports for Safari/iOS cross-device flows and Firefox for Android; primary W3C/vendor pages could not be fetched, so the per-platform matrix is still open]. Losing every enrolled passkey loses the vault unless a second recovery path exists. Multiple devices need either synced passkeys or a wrapped copy of the key per device.
 
 ### Option C: Client-side encryption with a user passphrase (Argon2id or PBKDF2 KDF)
 
-The client derives the KEK from a passphrase with a memory-hard KDF. Argon2id is preferred; WebCrypto does not provide it natively, so it would need a vetted WASM build [VERIFY]. PBKDF2 is available in WebCrypto but is weaker per guess.
+The client derives the KEK from a passphrase with a memory-hard KDF. Argon2id is preferred; WebCrypto does not provide it natively, so it would need a vetted WASM build (the WICG draft adding Argon2 to Web Crypto is a Community Group report only, with no confirmed browser shipping: https://wicg.github.io/webcrypto-modern-algos). PBKDF2 is available in WebCrypto but is weaker per guess.
 
 - Pros: works on every browser and CLI; no dependency on authenticator features; easy to export and back up.
 - Cons: passphrase strength is the user's problem, so offline guessing is a real risk if the ciphertext leaks. Forgotten passphrase means lost data. Needs a KDF parameter story and a way to upgrade parameters over time.
@@ -69,7 +69,7 @@ Details:
 - **Recovery.** The passphrase path. If the user has neither a working passkey nor the passphrase, the vault is lost. The product says this at enrollment.
 - **Opt-in.** A vault is created in standard or ZK mode and cannot be silently converted without a full client-side re-encryption pass.
 
-Phase 1 is the client library and the passphrase path only, with a CLI and web client. Phase 2 adds the PRF path once browser and authenticator support is verified [VERIFY].
+Phase 1 is the client library and the passphrase path only, with a CLI and web client. Phase 2 adds the PRF path once browser and authenticator support is verified (see the open matrix question below).
 
 ## Consequences
 
@@ -90,10 +90,10 @@ Phase 1 is the client library and the passphrase path only, with a CLI and web c
 
 - A passphrase-based recovery key is only as strong as the passphrase. Mitigation: minimum entropy estimate at enrollment, memory-hard KDF, and a clear warning. Offline guessing remains a risk if the ciphertext leaks.
 - Client-side bugs could leak plaintext to logs or telemetry in the browser or CLI. Mitigation: no plaintext in error paths, and tests that assert it.
-- PRF behaviour differs across authenticators and platforms, and the Flisk browser's passkey provider is not yet built [VERIFY].
+- PRF behaviour differs across authenticators and platforms, and the Flisk browser's passkey provider is not yet built [UNVERIFIED: PRF behaviour across authenticators was not confirmed from primary sources; the Flisk provider status is an internal fact].
 - Users may enroll one passkey and lose it. Mitigation: mandatory second enrollment or passphrase setup before a vault can be ZK.
-- WebCrypto support for the chosen HKDF and AES-GCM parameters in every target client is assumed [VERIFY].
-- Cloudflare Workers never sees plaintext in ZK mode, but Durable Objects or D1 size limits may constrain large ciphertext blobs [VERIFY].
+- WebCrypto support for the chosen HKDF and AES-GCM parameters in every target client is assumed (HKDF and AES-GCM are defined in the W3C Web Cryptography API, https://www.w3.org/TR/WebCryptoAPI/; per-client behaviour not tested).
+- Cloudflare Workers never sees plaintext in ZK mode, but Durable Objects or D1 size limits constrain large ciphertext blobs: SQLite-backed Durable Objects and D1 cap a string, BLOB or row at 2 MB (https://developers.cloudflare.com/durable-objects/platform/limits/, https://developers.cloudflare.com/d1/platform/limits/), so larger values must be chunked or stored elsewhere.
 
 ## Open Questions
 
@@ -102,15 +102,15 @@ Phase 1 is the client library and the passphrase path only, with a CLI and web c
 - Should the passphrase KDF be Argon2id via a vetted WASM library, or PBKDF2 via WebCrypto with a high iteration count? This needs a benchmark on the slowest target device.
 - Is a per-device wrapped DEK preferable to relying on synced passkeys across devices?
 - Should the server offer a search index over ZK secret names, encrypted client-side, or leave names in plaintext metadata?
-- What is the exact PRF availability matrix across the browsers and platforms we support [VERIFY]?
+- What is the exact PRF availability matrix across the browsers and platforms we support [UNVERIFIED: needs primary-source check of W3C/vendor release notes]?
 
 ## References
 
 - ADR-0004: Envelope encryption for stored secrets (this repository).
-- W3C Web Authentication (WebAuthn) Level 3, including the PRF extension. Browser and authenticator support is not verified here [VERIFY].
+- W3C Web Authentication (WebAuthn) Level 3, including the PRF extension. Browser and authenticator support is not verified here [UNVERIFIED: W3C spec page could not be fetched].
 - RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF).
 - RFC 9106: Argon2 memory-hard function (background for Argon2id).
 - NIST SP 800-38D: Galois/Counter Mode IV and invocation limits.
 - NIST SP 800-63B: Digital identity guidelines, authenticator and passphrase guidance.
 - W3C Web Cryptography API (SubtleCrypto `deriveKey`, `deriveBits`, `encrypt`, `decrypt`).
-- Cloudflare Workers, D1 and Durable Objects documentation. No limits or availability are cited here; any reliance is marked [VERIFY].
+- Cloudflare Workers, D1 and Durable Objects documentation. No limits or availability are cited here; relevant limits cited: 2 MB per string, BLOB or row in SQLite-backed Durable Objects and D1 (https://developers.cloudflare.com/durable-objects/platform/limits/).

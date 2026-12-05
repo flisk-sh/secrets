@@ -11,7 +11,7 @@ The service runs as a stateless Worker. It has no disk and no long-lived process
 
 We need to decide where the KEK lives, who can read it, how it changes over time, and what happens when the normal path is unavailable. The design must stay simple enough for one person to run, and it must not make the common case depend on a second vendor.
 
-Building blocks assumed here, each to be confirmed before implementation: Workers secrets as encrypted bindings [VERIFY: values cannot be read back through the dashboard or API after being set], Cloudflare Secrets Store as an account-level secret service bound into Workers [VERIFY: availability on the intended plan, binding syntax, and whether values are readable by account admins], D1 for wrapped-DEK rows [VERIFY: row and size limits], and Workers Web Crypto for AES-GCM and HMAC [VERIFY: supported algorithms and key import formats].
+Building blocks assumed here, each to be confirmed before implementation: Workers secrets as encrypted bindings (values cannot be viewed after being set; https://developers.cloudflare.com/workers/configuration/secrets/), Cloudflare Secrets Store as an account-level secret service bound into Workers (open beta; binding via `secrets_store_secrets`; https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: plan availability and whether admins can read values not confirmed; the Read permission gives metadata only], D1 for wrapped-DEK rows [UNVERIFIED: D1 limits not checked], and Workers Web Crypto for AES-GCM and HMAC (AES-GCM and HMAC via importKey; https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
 ## Decision Drivers
 
@@ -29,17 +29,17 @@ The KEK is stored as a Workers secret and read from the environment at request t
 
 - Good, because it is the simplest path and needs no extra product.
 - Good, because the value is not visible in the source tree or in `wrangler.toml`.
-- Bad, because anyone who can deploy the Worker can overwrite the secret, and a bad overwrite can make every DEK unwrappable. [VERIFY: which roles can set or overwrite Workers secrets]
-- Bad, because rotation means setting a new secret and redeploying or waiting for propagation [VERIFY: propagation behaviour for running Workers].
+- Bad, because anyone who can deploy the Worker can overwrite the secret, and a bad overwrite can make every DEK unwrappable. [UNVERIFIED: roles not checked]
+- Bad, because rotation means setting a new secret and redeploying or waiting for propagation [UNVERIFIED: propagation not checked].
 
 ### Option B: Cloudflare Secrets Store as the KEK holder
 
-The KEK lives in Secrets Store and is bound into the Worker. Access is controlled by the account's roles and the binding configuration. [VERIFY: role model and binding access controls]
+The KEK lives in Secrets Store and is bound into the Worker. Access is controlled by the account's roles and the binding configuration. (binding requires Super Administrator or Secrets Store Deployer role, or an Account Secrets Store Edit token, and the secret scope must include `workers`; https://developers.cloudflare.com/secrets-store/access-control/)
 
-- Good, because it keeps the KEK out of deploy artefacts and gives a separate place to manage secret versions. [VERIFY: versioning support]
+- Good, because it keeps the KEK out of deploy artefacts and gives a separate place to manage secret versions. [UNVERIFIED: no evidence of per-secret versioning found]
 - Good, because it stays inside one vendor, which matches the simplicity driver.
-- Bad, because we rely on capabilities we have not verified here, including versioning and audit logging [VERIFY].
-- Bad, because a Cloudflare account admin can probably still reach the KEK, so this is custody inside one trust boundary, not separation from it. [VERIFY: which account roles can read Secrets Store values]
+- Bad, because we rely on capabilities we have not verified here, including versioning and audit logging [UNVERIFIED: audit logging of Secrets Store changes is documented, https://blog.cloudflare.com/secrets-store-beta/; versioning not confirmed].
+- Bad, because a Cloudflare account admin can probably still reach the KEK, so this is custody inside one trust boundary, not separation from it. [UNVERIFIED: the Read permission exposes metadata only; whether any role can read values not confirmed]
 
 ### Option C: External KMS or HSM
 
@@ -113,13 +113,13 @@ Break-glass is for recovering the KEK when the Cloudflare account is lost, locke
 
 ### Risks
 
-- Secrets Store behaviour (versioning, read-back, audit) differs from what we assume [VERIFY]. If it differs, the KEK holder moves to Option A or C and this ADR is revisited.
-- Propagation delay of a new KEK version could cause a window where some Worker instances cannot unwrap new rows. [VERIFY: propagation timing] Mitigation: deploy both `kid` values before any new wrap.
-- A compromised deploy pipeline could read the KEK through the Worker runtime. Mitigation: restrict deploy rights and log binding changes [VERIFY: whether binding changes are audited].
+- Secrets Store behaviour (versioning, read-back, audit) differs from what we assume [UNVERIFIED: not checked]. If it differs, the KEK holder moves to Option A or C and this ADR is revisited.
+- Propagation delay of a new KEK version could cause a window where some Worker instances cannot unwrap new rows. [UNVERIFIED: propagation timing not checked] Mitigation: deploy both `kid` values before any new wrap.
+- A compromised deploy pipeline could read the KEK through the Worker runtime. Mitigation: restrict deploy rights and log binding changes [UNVERIFIED: whether binding changes are audited not checked].
 
 ## Open Questions
 
-- Does Secrets Store support multiple versions with per-version readiness, or do we manage `kid` ourselves? [VERIFY]
+- Does Secrets Store support multiple versions with per-version readiness, or do we manage `kid` ourselves? [UNVERIFIED: no versioning evidence found]
 - Which secret-sharing scheme and tooling will we use for break-glass, and will the implementation be audited?
 - Do we want an external KMS for the first public release, or only once a user asks for it?
 - Should the owner be able to start break-glass alone, or should it always need two people?
@@ -131,4 +131,4 @@ Break-glass is for recovering the KEK when the Cloudflare account is lost, locke
 - ADR-0003: Storage Engine (in this repository, `docs/adr/0003-storage-engine.md`)
 - NIST SP 800-57 Part 1, key management lifecycle (general guidance on key rotation and key states)
 - NIST SP 800-38F, key wrapping (general background; no specific algorithm chosen here)
-- Cloudflare Workers secrets and Secrets Store documentation [VERIFY: exact pages and current behaviour; not checked, no internet access while writing this ADR]
+- Cloudflare Workers secrets and Secrets Store documentation (https://developers.cloudflare.com/workers/configuration/secrets/, https://developers.cloudflare.com/secrets-store/) [UNVERIFIED: only partly checked via search snippets]

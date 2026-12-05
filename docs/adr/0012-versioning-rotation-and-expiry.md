@@ -21,7 +21,7 @@ This ADR covers four related questions: how secret versions are stored, how dele
 - Accidental deletion must be recoverable within a bounded window.
 - Expired or superseded values must stop being served by default, without breaking consumers that pin a version on purpose.
 - Reminders must carry metadata only, never the value.
-- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume [VERIFY: Cloudflare pricing for D1, KV, Durable Objects, Cron Triggers and email sending].
+- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume [UNVERIFIED: pricing not checked; note email to verified destinations is free, arbitrary recipients need Workers Paid, Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/)].
 - Behaviour must be the same for web, CLI and machine clients.
 
 ## Considered Options
@@ -52,13 +52,13 @@ The CLI or browser encrypts each version with a key the server never sees. The s
 Use Workers KV for both the versions and the pointer.
 
 - Pros: simple API, good read performance at the edge.
-- Cons: KV is eventually consistent [VERIFY], so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV [VERIFY]. Listing and filtering versions by state is awkward.
+- Cons: KV is eventually consistent (changes can take 60 s or more to reach other locations) (https://developers.cloudflare.com/kv/concepts/how-kv-works/), so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV [UNVERIFIED: KV exposes single-key writes only; no doc statement on transactions found]. Listing and filtering versions by state is awkward.
 
 ## Decision Outcome
 
 Choose **Option B**, with server-side envelope encryption (the approach fixed elsewhere in this project) and the following rules.
 
-**Storage.** Versions live in D1 as rows: `secret_id`, `version_no` (monotonic per secret), `ciphertext`, `nonce`, `key_id`, `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one D1 batch or transaction [VERIFY: D1 batch atomicity semantics]. A Durable Object per secret may serialise writes instead if D1 batching is not enough [VERIFY: Durable Object single-writer behaviour]; that is a fallback, not the default.
+**Storage.** Versions live in D1 as rows: `secret_id`, `version_no` (monotonic per secret), `ciphertext`, `nonce`, `key_id`, `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one D1 batch; batched statements run as a SQL transaction and a failing statement rolls back the whole sequence (https://developers.cloudflare.com/d1/worker-api/d1-database/). Note an old @cloudflare/d1 README said the opposite; current docs are authoritative. Explicit BEGIN/COMMIT are not allowed, and a batch cannot read-then-compute-then-write. A Durable Object per secret may serialise writes instead if D1 batching is not enough (a Durable Object serialises requests to one instance) (https://developers.cloudflare.com/durable-objects/); that is a fallback, not the default.
 
 **Reads.** A consumer addresses a secret in one of three ways:
 1. `current` (default): resolves the pointer at read time and returns the value of the current version, to the authorised caller only. The value is never written to logs or audit events.
@@ -69,11 +69,11 @@ A `current` read never returns a superseded version. A pinned read of a supersed
 
 **Rotation.** Writing a new value creates a new version and moves `current`. The previous version becomes `superseded` and remains readable for a configurable grace period (proposed default: 24 hours) so in-flight deploys do not fail. After the grace period, `superseded` versions are readable only by pinned reads. Rollback is "set `current` to an earlier version", which is audited like any other change.
 
-**Soft delete and restore.** Deleting a secret sets `deleted_at` on the secret row and marks all its versions `deleted`. Ciphertext is kept. Reads return a not-found error without revealing that the secret existed to unauthorised callers. Restore within the retention window (proposed default: 30 days) clears the tombstone and restores the previous `current`. A purge job, run on a Cron Trigger [VERIFY: Workers Cron Triggers availability and minimum interval on the chosen plan], deletes ciphertext and rows after the window. Purge is irreversible and is the only path that removes ciphertext.
+**Soft delete and restore.** Deleting a secret sets `deleted_at` on the secret row and marks all its versions `deleted`. Ciphertext is kept. Reads return a not-found error without revealing that the secret existed to unauthorised callers. Restore within the retention window (proposed default: 30 days) clears the tombstone and restores the previous `current`. A purge job, run on a Cron Trigger (one-minute granularity per third-party sources; CPU per run 10 ms free, 30 s paid for sub-hourly schedules) (https://developers.cloudflare.com/workers/configuration/cron-triggers/) [UNVERIFIED: minimum interval not stated on the official page excerpts seen], deletes ciphertext and rows after the window. Purge is irreversible and is the only path that removes ciphertext.
 
 **Expiry.** A version may carry `expires_at`, set by the owner or by a policy default. Expired versions are never returned by `current`. A pinned read of an expired version returns an explicit expired error, not the value, unless the caller holds an explicit break-glass scope that is audited. Expiry does not delete ciphertext; purge does that.
 
-**Rotation reminders.** Each secret may carry `rotate_every` (a duration) and `next_rotation_due`. A scheduled job evaluates due dates and sends a reminder to the owner through a configured channel (email or webhook) [VERIFY: email sending from Workers and the outbound request limits on the chosen plan]. Reminders contain secret name, version number, dates and a link. They never contain the value or any ciphertext. Reminders are idempotent per due date so that a missed run does not spam owners.
+**Rotation reminders.** Each secret may carry `rotate_every` (a duration) and `next_rotation_due`. A scheduled job evaluates due dates and sends a reminder to the owner through a configured channel (email or webhook). Email from Workers: sending to verified destination addresses is free on all plans; arbitrary recipients require Workers Paid; Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/). Free plan allows 50 subrequests per invocation (https://developers.cloudflare.com/workers/platform/limits/). Reminders contain secret name, version number, dates and a link. They never contain the value or any ciphertext. Reminders are idempotent per due date so that a missed run does not spam owners.
 
 **Audit.** Every version creation, pointer move, read, pinned read of a superseded version, expiry, soft delete, restore and purge writes one audit event with actor, secret id, version number and outcome. Audit events never include values, and the logging layer must strip or refuse any field that could hold one. Plaintext values are never logged by default and are returned only in the response to an authorised read.
 
@@ -93,7 +93,7 @@ Bad:
 Risks:
 - Retention is a compliance-sensitive promise. If purge fails silently, deleted ciphertext may remain. Purge needs its own metrics and an alert.
 - Grace-period defaults (24 hours, 30 days) are proposals, not measured needs; they may be wrong for some teams and must be configurable per secret or per project.
-- Cron-driven reminders depend on platform scheduling that has not been verified here [VERIFY], so a slipped schedule means late reminders, not lost data.
+- Cron-driven reminders depend on platform scheduling (Cron Triggers are not retried on failure per third-party sources) [UNVERIFIED], so a slipped schedule means late reminders, not lost data.
 - Break-glass reads of expired versions are a high-risk path; if they are too easy to use, expiry stops meaning much.
 
 ## Open Questions
@@ -108,8 +108,8 @@ Risks:
 ## References
 
 - ADR-0004 (envelope encryption and key handling) in this repository's `docs/adr/` directory.
-- Cloudflare D1 transactions and batch semantics [VERIFY].
-- Cloudflare Workers Cron Triggers [VERIFY].
-- Cloudflare Durable Objects consistency model [VERIFY].
-- Cloudflare Workers KV consistency model [VERIFY].
+- Cloudflare D1 transactions and batch semantics (https://developers.cloudflare.com/d1/worker-api/d1-database/).
+- Cloudflare Workers Cron Triggers (https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+- Cloudflare Durable Objects consistency model (https://developers.cloudflare.com/durable-objects/).
+- Cloudflare Workers KV consistency model (https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 - MADR template, adr.github.io/madr [general format reference].
