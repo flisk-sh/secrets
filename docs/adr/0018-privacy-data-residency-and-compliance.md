@@ -11,7 +11,7 @@ Three facts shape the options. First, the secret values are customer content: we
 
 This ADR decides the position, not the legal basis analysis. Legal review is an open question and must happen before any statement is published as a commitment.
 
-Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time (D1 hints: wnam, enam, weur, eeur, apac, oc; hints are best-effort, not binding; https://developers.cloudflare.com/d1/configuration/data-location/) [UNVERIFIED: applicability to read replicas]; R2 accepts a bucket location hint (wnam, enam, weur, eeur; honoured only when a bucket name is first created); Cloudflare offers jurisdiction restrictions `eu` and `fedramp` for D1, R2 and Durable Objects, set at creation, and a jurisdiction takes precedence over a location hint (https://developers.cloudflare.com/d1/configuration/data-location/) [UNVERIFIED: Secrets Store jurisdiction support not found]; Cloudflare publishes a subprocessor list that we link to rather than restate (https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services).
+Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time (D1 hints: wnam, enam, weur, eeur, apac, oc; hints are best-effort, not binding; https://developers.cloudflare.com/d1/configuration/data-location/) (with read replication, replicas are created in every available region, but if a jurisdiction is set they are created only within it; a location hint applies to the primary); R2 accepts a bucket location hint (wnam, enam, weur, eeur; honoured only when a bucket name is first created); Cloudflare offers jurisdiction restrictions `eu` and `fedramp` for D1, R2 and Durable Objects (D1 also lists `us`), set at creation, and a jurisdiction takes precedence over a location hint (https://developers.cloudflare.com/d1/configuration/data-location/) Secrets Store documents no location hint or jurisdiction and states that secrets are "stored across all Cloudflare data centers" (https://developers.cloudflare.com/secrets-store/), so it cannot be region-restricted; Cloudflare publishes a subprocessor list that we link to rather than restate (https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services).
 
 ## Decision Drivers
 
@@ -43,7 +43,7 @@ Each deployment picks one region for D1, Durable Objects, and R2 through locatio
 
 ### Option C: Customer-selectable region with jurisdiction restriction, enforced per tenant
 
-Offer each account a region at signup, enforced by Cloudflare jurisdiction features (`eu`/`fedramp` confirmed for D1, R2 and Durable Objects; https://developers.cloudflare.com/d1/configuration/data-location/) for all products that touch the account's data, including KEK access [UNVERIFIED: Secrets Store jurisdiction support not found, so KEK residency is not yet assured].
+Offer each account a region at signup, enforced by Cloudflare jurisdiction features (`eu`/`fedramp` confirmed for D1, R2 and Durable Objects; https://developers.cloudflare.com/d1/configuration/data-location/) for all products that touch the account's data, except KEK access: Secrets Store documents no jurisdiction and replicates secrets to all Cloudflare data centers (https://developers.cloudflare.com/secrets-store/), so KEK residency cannot be promised while the KEK lives there.
 
 - Good, because it gives the strongest residency story and can meet stricter customer demands later.
 - Bad, because it is the most complex to build and test, and it depends on product coverage we have not verified.
@@ -68,7 +68,7 @@ Concretely:
    - Audit entries: kept for a fixed period, then deleted, except entries needed to prove a deletion happened (see point 5). Period is an open question.
    - Session and token metadata: kept while the token is live, then for a short tail so audit entries still resolve. Tail length is an open question.
    - Rate-limit and abuse counters: expire within minutes to hours, as set by the counter design.
-   - Access and platform logs: kept for the shortest period the platform allows. Workers Logs retain data for at most 7 days (https://developers.cloudflare.com/workers/observability/logs/workers-logs/) [UNVERIFIED: whether a shorter retention can be configured].
+   - Access and platform logs: kept for the shortest period the platform allows. Workers Logs retain data for at most 7 days, and the page documents no setting for a shorter period; only `invocation_logs = false` and `head_sampling_rate` reduce volume. Cloudflare-stored Workers Logs follow the account's Customer Metadata Boundary when one is configured, otherwise they may be stored in core data centers globally (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
    - Backups: follow the retention in ADR-0013. A deleted record is removed from live storage at once and from backups when the backup expires. The notice says this.
 5. **Deletion on request.** A user can delete their account. The flow is:
    - Revoke all tokens and sessions immediately.
@@ -105,7 +105,7 @@ Concretely:
 
 ### Risks
 
-- Platform location or jurisdiction behaviour differs from the assumptions here [UNVERIFIED: Secrets Store and replica behaviour not checked]. The privacy page is updated only after a test confirms the behaviour.
+- Platform location or jurisdiction behaviour differs from the assumptions here (Secrets Store is documented as global, see above). The privacy page is updated only after a test confirms the behaviour.
 - A user stores personal data of third parties inside secrets. We cannot see it, so the terms must put the duty on the user, and we must not describe the service as checking it.
 - IP prefixes in audit entries can still identify a person in small networks. The truncation level is a trade-off to revisit.
 - Future features (sharing, team accounts, webhooks) add new personal data and must update the inventory in this ADR before they ship.
@@ -116,7 +116,7 @@ Concretely:
 - What are the audit retention period and the session tail length?
 - Should IP addresses be stored as prefixes, as hashes, or not at all in audit entries?
 - Is a tombstone of the actor ID enough for deletion requests, or must the audit entry itself be removed in some cases?
-- Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration? D1, R2 and Durable Objects support both hints and the `eu`/`fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/); Secrets Store [UNVERIFIED].
+- Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration? D1, R2 and Durable Objects support both hints and the `eu`/`fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/); Secrets Store supports neither (https://developers.cloudflare.com/secrets-store/).
 - What response time do we commit to for data subject requests, if any?
 - Do we publish the personal data inventory as a public file, or only in the repository?
 
@@ -130,5 +130,5 @@ Concretely:
 - ADR-0011: Audit log (`docs/adr/0011-audit-log.md`)
 - ADR-0013: Backup, export, and disaster recovery (`docs/adr/0013-backup-export-and-disaster-recovery.md`)
 - ADR-0014: Rate limiting and abuse protection (`docs/adr/0014-rate-limiting-and-abuse-protection.md`)
-- Cloudflare D1, R2, Durable Objects, and Secrets Store documentation on location hints, jurisdiction, and log retention: https://developers.cloudflare.com/d1/configuration/data-location/ , https://developers.cloudflare.com/r2/reference/data-location/ , https://developers.cloudflare.com/durable-objects/reference/data-location/ , https://developers.cloudflare.com/workers/observability/logs/workers-logs/ (Secrets Store page [UNVERIFIED])
+- Cloudflare D1, R2, Durable Objects, and Secrets Store documentation on location hints, jurisdiction, and log retention: https://developers.cloudflare.com/d1/configuration/data-location/ , https://developers.cloudflare.com/r2/reference/data-location/ , https://developers.cloudflare.com/durable-objects/reference/data-location/ , https://developers.cloudflare.com/workers/observability/logs/workers-logs/ https://developers.cloudflare.com/secrets-store/
 - Cloudflare subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services

@@ -57,21 +57,29 @@ Resolution: pick one binary name and one key id name when the data model is sett
 
 ## 3. Verification status
 
-The original ~170 `[VERIFY]` markers were checked on 2026-12-05. Official docs hosts were not reachable from the checking session, so every check used search excerpts of the official pages, not the pages themselves. Nothing here is primary-source confirmed. Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (106 tags).
+The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: first from search excerpts, then against the primary developers.cloudflare.com pages. `w3.org`, `w3c.github.io` and MDN were unreachable, so the WebAuthn PRF items are still not primary-sourced. Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (55 tags left, mostly project decisions or things that need measurement).
 
 ### Corrections that change a design
 
 - **0017 data rollback:** D1 Time Travel restores in place and destructively. It cannot restore into a new database, so the rehearsed drill needs redesign.
-- **0016 audit retention:** Workers Logs keep 7 days at most. Audit events must go to D1 or Logpush storage.
-- **0018 KEK residency:** no jurisdiction support for Secrets Store was found, so the promise to enforce residency including KEK access is unproven.
+- **0016 audit retention:** Workers Logs keep 7 days at most (primary source confirmed 2026-12-05, https://developers.cloudflare.com/workers/observability/logs/workers-logs/; no shorter setting documented). Audit events must go to D1 or Logpush storage.
+- **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected); a region-bound KEK needs another custody design (ADR-0005).
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.
 - **0014 rate limiting:** WAF rate limiting is not IP-only, which weakens the reason for the Worker layer. The binding is per-location and approximate, so exact lockout counters need a Durable Object (also 0007, 0010).
 - **0010 HTTPS:** "refuse, don't redirect" may not be achievable with Always Use HTTPS.
 - **0013:** SQLite-backed DOs have 30-day PITR. R2 has bucket locks but no object versioning.
 
+### Primary-source status for ADR-0016 to 0020 (docs fetched 2026-12-05)
+
+- 0016: 4 tags, 2 confirmed (no redaction feature documented; Workers metrics available), 1 corrected (`redact_query_string` is not on the Workers Logs page; the Fetch invocation message is method plus URL), 1 still unverified (whether invocation logs carry headers and bodies is not documented).
+- 0017: 13 tags, 4 confirmed (rollback leaves connected resources unchanged; local D1 under `wrangler dev`; no D1 migration dry-run flag; sources), 3 corrected (token permission is `Secrets Store Write`, deploy and D1 groups now listed; Wrangler creates D1 and Secrets Store resources by command; Terraform has no D1 migration resource), 6 still unverified (pricing, staging account model, signed-session bootstrap, migration CI timing, GitHub docs, rollback with removed D1 or Secrets Store bindings).
+- 0018: 8 tags, 6 confirmed (replicas stay within a jurisdiction; Secrets Store has no jurisdiction; Workers Logs retention 7 days, not configurable per the page), 1 corrected (D1 also lists a `us` jurisdiction; KEK residency promise withdrawn), 1 still unverified (internal cross-reference to ADR-0008).
+- 0019: 5 tags, 1 corrected (Secrets Store is open beta, 100 secrets and one store per account), 4 remain (three project decisions, SBOM tooling).
+- 0020: 1 tag remains (internal design check).
+
 ### Highest-risk unconfirmed items
 
-- Secrets Store versioning, read-back protection, GA status (ADR-0005 KEK choice)
+- Secrets Store versioning and read-back protection (ADR-0005 KEK choice); GA status is now known: open beta, one store and 100 secrets per account
 - Ed25519 import path in Workers (0008), AES-KW support (0004)
 - WebAuthn PRF support matrix (0006, 0015)
 - Whether R2 lock rules can be bypassed by admins (0011, 0013)
