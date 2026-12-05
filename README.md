@@ -36,3 +36,7 @@ This repository contains 20 proposed Architecture Decision Records and no code. 
 ## License
 
 Apache-2.0 is proposed in ADR-0019; no LICENSE file exists yet.
+
+## License
+
+[MIT](LICENSE).
