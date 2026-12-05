@@ -30,7 +30,7 @@ The audit log is itself sensitive. It records secret names, caller identities, n
 
 ### Option B: Hash-chained entries in D1 with external checkpoints
 
-Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical serialisation). A verifier recomputes the chain. Periodic checkpoints (sequence number plus head hash) are exported to a separately controlled location, for example an R2 bucket with a bucket lock rule (rules prevent deletion and overwrite for a set period or indefinitely; prefix-scoped; strictest rule wins; takes precedence over lifecycle rules; GA since 2025-03) (https://developers.cloudflare.com/r2/buckets/bucket-locks/). [UNVERIFIED: whether account admins can remove a lock rule early; docs not read in full].
+Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical serialisation). A verifier recomputes the chain. Periodic checkpoints (sequence number plus head hash) are exported to a separately controlled location, for example an R2 bucket with a bucket lock rule (rules prevent deletion and overwrite for a set period or indefinitely; prefix-scoped; strictest rule wins; takes precedence over lifecycle rules; GA since 2025-03) (https://developers.cloudflare.com/r2/buckets/bucket-locks/). Lock rules are not tamper-proof against account-level access: the same page documents removing a rule via the dashboard, `wrangler r2 bucket lock remove` or the put-lock-configuration API, needing only an API token with permission to edit R2 bucket configuration, and says a bucket cannot be emptied until all rules are removed. The page describes no compliance mode, no multi-party approval and no rule that cannot be removed, so a principal holding that permission can remove the rule and then delete or overwrite (https://developers.cloudflare.com/r2/buckets/bucket-locks/). Treat the lock as protection against accidental deletion and a compromised Worker credential, not against a compromised account admin.
 
 - Pros: edits and deletions break the chain; checkpoints detect truncation of the tail; entries remain queryable.
 - Cons: writes must be serialised per chain, which adds contention; a bug that writes a bad hash is hard to repair; checkpoint discipline is required.
@@ -50,7 +50,7 @@ Each entry stores `prev_hash` and its own `hash` (SHA-256 over a canonical seria
 Choose Option B, with one chain per vault. A per-vault chain keeps a global ordering for permission changes that span secrets.
 
 - Writes to a vault's chain go through the Durable Object that owns that vault, so sequence numbers are assigned in one place (a Durable Object is a single-threaded, single-instance actor; throughput is bounded, see Consequences) (https://developers.cloudflare.com/durable-objects/platform/limits/). Entries are stored in D1.
-- Checkpoints (sequence number plus head hash, signed with a key held in Secrets Store, which is in open beta; it is a secret store, not a signing service: the Worker reads the value with `get()` and signs in-Worker with Web Crypto, so the key is not non-extractable (https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: no Secrets Store-native signing API found]) are written every N entries or every T minutes to R2, under an R2 bucket lock rule (see above).
+- Checkpoints (sequence number plus head hash, signed with a key held in Secrets Store, which is in open beta; it is a secret store, not a signing service: the Worker reads the value with `get()` and signs in-Worker with Web Crypto, so the key is not non-extractable (https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: no Secrets Store-native signing API found on the integration page, which documents only `get()`; absence of a feature is not provable from the docs]) are written every N entries or every T minutes to R2, under an R2 bucket lock rule (see above).
 - A published CLI command recomputes the chain over a range and checks it against checkpoints.
 
 Entry fields: `seq`, `ts` (server time, UTC), `actor` (principal id, token id, auth method), `action` (enum: read, write, reveal, rotate, grant, revoke, deny), `target` (secret id and name, never the value), `outcome` (allowed or denied, with a reason code), `request_id`, `prev_hash`, `hash`.
@@ -87,7 +87,7 @@ Risks:
 
 ## Retention
 
-- Full entries stay hot in D1 for 400 days [UNVERIFIED: D1 caps a database at 10 GB (paid) and 500 MB (free); account storage figure sources conflict (1 TB vs 250 GB); volume not estimated] (https://developers.cloudflare.com/d1/platform/limits/).
+- Full entries stay hot in D1 for 400 days [UNVERIFIED: audit volume not estimated, so fit under the cap is unchecked]. D1 limits: 10 GB per database (Workers Paid; cannot be increased) or 500 MB (Free); 1 TB per account on Paid (increase by request) or 5 GB on Free (https://developers.cloudflare.com/d1/platform/limits/). Storage is billed at first 5 GB included then $0.75/GB-month (https://developers.cloudflare.com/d1/platform/pricing/).
 - Older segments are archived to R2 as compressed files, with the chain intact, until the owner-configured retention ends.
 - Owners may choose shorter retention, but not below 90 days for reveal and rotation events.
 - Deleting a vault removes live entries but writes a final tombstone checkpoint, which is kept for the archive period.
@@ -97,7 +97,7 @@ Risks:
 - Should checkpoints be signed with a Secrets Store key, or with an owner-supplied key?
 - Do metadata reads (list, describe) need full logging, or sampled logging?
 - How is the chain carried across a vault export or migration?
-- Is an R2 retention lock sufficient as the external anchor, or is a second anchor needed? [UNVERIFIED: depends on whether admins can remove R2 lock rules early]
+- Is an R2 retention lock sufficient as the external anchor, or is a second anchor needed? Per the bucket lock page, any principal with R2 bucket-configuration edit permission can remove lock rules, so an R2 lock alone does not protect against a compromised admin; a second anchor held under separate credentials or a separate account is needed for that threat (https://developers.cloudflare.com/r2/buckets/bucket-locks/)
 - Should machine tokens with an `audit:read` scope be allowed to read the log?
 
 ## References
@@ -105,4 +105,4 @@ Risks:
 - RFC 6962, Certificate Transparency (Merkle-tree logs and signed tree heads, as design precedent).
 - RFC 8785, JSON Canonicalization Scheme.
 - NIST SP 800-92, Guide to Computer Security Log Management.
-- Cloudflare documentation for D1, Durable Objects, R2 and Secrets Store. Claims were checked via search-engine excerpts of these docs (direct page fetch was blocked); items still marked [UNVERIFIED] need a read of the primary page.
+- Cloudflare documentation for D1, Durable Objects, R2 and Secrets Store. Claims were checked against the primary pages (fetched 2026-12-05); items still marked [UNVERIFIED] are not stated by those pages.

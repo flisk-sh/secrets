@@ -21,7 +21,7 @@ This ADR covers four related questions: how secret versions are stored, how dele
 - Accidental deletion must be recoverable within a bounded window.
 - Expired or superseded values must stop being served by default, without breaking consumers that pin a version on purpose.
 - Reminders must carry metadata only, never the value.
-- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume [UNVERIFIED: pricing not checked; note email to verified destinations is free, arbitrary recipients need Workers Paid, Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/)].
+- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume (Workers Paid is needed for arbitrary recipients; Email Sending to verified destination addresses is free on every plan; on Paid, 3,000 emails per month are included then $0.35 per 1,000: https://developers.cloudflare.com/email-service/platform/pricing/ and https://developers.cloudflare.com/email-service/platform/limits/. D1 on Paid: first 25 billion rows read and 50 million rows written per month included, then $0.001/million read and $1.00/million written, https://developers.cloudflare.com/d1/platform/pricing/. KV on Paid: 10 million reads and 1 million writes per month included, then $0.50 and $5.00 per million, https://developers.cloudflare.com/kv/platform/pricing/.) [UNVERIFIED: expected volume not estimated, so total cost is unchecked; Email Sending beta status not confirmed on the pages read].
 - Behaviour must be the same for web, CLI and machine clients.
 
 ## Considered Options
@@ -52,7 +52,7 @@ The CLI or browser encrypts each version with a key the server never sees. The s
 Use Workers KV for both the versions and the pointer.
 
 - Pros: simple API, good read performance at the edge.
-- Cons: KV is eventually consistent (changes can take 60 s or more to reach other locations) (https://developers.cloudflare.com/kv/concepts/how-kv-works/), so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV [UNVERIFIED: KV exposes single-key writes only; no doc statement on transactions found]. Listing and filtering versions by state is awkward.
+- Cons: KV is eventually consistent (changes can take 60 s or more to reach other locations) (https://developers.cloudflare.com/kv/concepts/how-kv-works/), so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV: the docs state KV is not ideal where atomic operations or a single read-write transaction are needed, that concurrent writes to one key can overwrite each other, that bulk writes exist only via REST/Wrangler (not the binding) and are not transactional, and recommend Durable Objects for stronger consistency (https://developers.cloudflare.com/kv/concepts/how-kv-works/, https://developers.cloudflare.com/kv/api/write-key-value-pairs/). KV also allows at most 1 write per second to the same key (429 otherwise). Listing and filtering versions by state is awkward.
 
 ## Decision Outcome
 
@@ -69,7 +69,7 @@ A `current` read never returns a superseded version. A pinned read of a supersed
 
 **Rotation.** Writing a new value creates a new version and moves `current`. The previous version becomes `superseded` and remains readable for a configurable grace period (proposed default: 24 hours) so in-flight deploys do not fail. After the grace period, `superseded` versions are readable only by pinned reads. Rollback is "set `current` to an earlier version", which is audited like any other change.
 
-**Soft delete and restore.** Deleting a secret sets `deleted_at` on the secret row and marks all its versions `deleted`. Ciphertext is kept. Reads return a not-found error without revealing that the secret existed to unauthorised callers. Restore within the retention window (proposed default: 30 days) clears the tombstone and restores the previous `current`. A purge job, run on a Cron Trigger (one-minute granularity per third-party sources; CPU per run 10 ms free, 30 s paid for sub-hourly schedules) (https://developers.cloudflare.com/workers/configuration/cron-triggers/) [UNVERIFIED: minimum interval not stated on the official page excerpts seen], deletes ciphertext and rows after the window. Purge is irreversible and is the only path that removes ciphertext.
+**Soft delete and restore.** Deleting a secret sets `deleted_at` on the secret row and marks all its versions `deleted`. Ciphertext is kept. Reads return a not-found error without revealing that the secret existed to unauthorised callers. Restore within the retention window (proposed default: 30 days) clears the tombstone and restores the previous `current`. A purge job, run on a Cron Trigger (cron fields go down to the minute, so one-minute is the finest schedule; CPU per run 10 ms on Free, 5 min maximum with 30 s default on Paid for intervals under 1 hour, 15 min for intervals of 1 hour or more; 5 Cron Triggers per account on Free, 1,000 on Paid) (https://developers.cloudflare.com/workers/configuration/cron-triggers/, https://developers.cloudflare.com/workers/platform/limits/). Cron Trigger changes can take up to 15 minutes to propagate, deletes ciphertext and rows after the window. Purge is irreversible and is the only path that removes ciphertext.
 
 **Expiry.** A version may carry `expires_at`, set by the owner or by a policy default. Expired versions are never returned by `current`. A pinned read of an expired version returns an explicit expired error, not the value, unless the caller holds an explicit break-glass scope that is audited. Expiry does not delete ciphertext; purge does that.
 
@@ -93,7 +93,7 @@ Bad:
 Risks:
 - Retention is a compliance-sensitive promise. If purge fails silently, deleted ciphertext may remain. Purge needs its own metrics and an alert.
 - Grace-period defaults (24 hours, 30 days) are proposals, not measured needs; they may be wrong for some teams and must be configurable per secret or per project.
-- Cron-driven reminders depend on platform scheduling (Cron Triggers are not retried on failure per third-party sources) [UNVERIFIED], so a slipped schedule means late reminders, not lost data.
+- Cron-driven reminders depend on platform scheduling (the cron docs expose `controller.noRetry()` and a `noRetry` field, implying failed scheduled handlers may be retried, but the pages read do not state the retry policy: https://developers.cloudflare.com/workers/configuration/cron-triggers/) [UNVERIFIED: retry and missed-run behaviour not documented on the pages read], so a slipped schedule means late reminders, not lost data.
 - Break-glass reads of expired versions are a high-risk path; if they are too easy to use, expiry stops meaning much.
 
 ## Open Questions
