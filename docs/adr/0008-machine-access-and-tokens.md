@@ -79,9 +79,9 @@ Adopt Option D.
 
 **Scopes.** A scope is a tuple of project, secret selector, environment, and actions. The selector is either one named secret or a prefix pattern within the project. Actions are a small fixed set: `read`, `write`, `list`. Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
 
-**Access tokens.** The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret [VERIFY: Secrets Store availability and binding model]. Token values never contain secret values.
+**Access tokens.** The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret. Secrets Store bindings are read with an async `get()` and secrets are account-level (https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: GA versus beta status of Secrets Store was not confirmed; it was announced as beta]. Token values never contain secret values.
 
-**Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id [VERIFY: Durable Object single-writer semantics for this check]. KV is not used for revocation because its propagation delay is too uncertain for this check [VERIFY: KV eventual consistency window].
+**Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id (a Durable Object serialises access and is strongly consistent; https://developers.cloudflare.com/durable-objects/api/storage-api/). KV is not used for revocation because its propagation delay is too uncertain for this check (KV changes can take up to 60 seconds or more to be visible in other locations, and negative lookups are cached too: https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
 **Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the D1 row as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
 
@@ -100,7 +100,7 @@ Good:
 
 Bad:
 
-- Every machine call makes at least one Durable Object round trip. Latency and cost must be measured [VERIFY: Durable Object request pricing and latency at expected volume].
+- Every machine call makes at least one Durable Object round trip. Latency and cost must be measured. Published pricing is $0.15 per million requests plus duration at $12.50 per million GB-s (https://developers.cloudflare.com/durable-objects/platform/pricing/) [UNVERIFIED: latency at expected volume needs measurement].
 - Bootstrap credentials are still long-lived. Their protection depends on how they are stored by users.
 - Scripts must refresh tokens, which means a small client library is required for each supported language.
 
@@ -114,7 +114,7 @@ Risks:
 
 - Should bootstrap credentials expire by default, and after how long?
 - Is a per-secret scope needed at launch, or is per-prefix enough?
-- Which Ed25519 implementation runs in the Workers runtime without extra dependencies [VERIFY: Web Crypto Ed25519 support in Workers]?
+- Which Ed25519 implementation runs in the Workers runtime without extra dependencies [UNVERIFIED: Workers documents Ed25519 in Web Crypto, reportedly under the legacy name `NODE-ED25519` with `namedCurve`, and secondary sources say raw private-key import is unsupported; the standard `Ed25519` name was not confirmed. See https://developers.cloudflare.com/workers/runtime-apis/web-crypto/]?
 - Should OIDC federation (Option E) ship in the first release or after the first real users?
 - How does a principal read a secret it has `write` but not `read` on, if at all? Current answer: it cannot.
 - What is the minimum token lifetime, and do we allow longer lifetimes for offline batch jobs?
@@ -126,4 +126,4 @@ Risks:
 - ADR-0005: KEK custody and rotation (signing key handling follows the same pattern).
 - ADR-0006: Client-side encryption and passkey PRF (human path, not used by machine principals).
 - Flisk Account token model (short-lived signed tokens), internal design notes.
-- Cloudflare Workers, Durable Objects, D1, KV and Secrets Store documentation [VERIFY: each capability cited above and its current limits].
+- Cloudflare Workers, Durable Objects, D1, KV and Secrets Store documentation (https://developers.cloudflare.com/durable-objects/, https://developers.cloudflare.com/kv/, https://developers.cloudflare.com/secrets-store/).

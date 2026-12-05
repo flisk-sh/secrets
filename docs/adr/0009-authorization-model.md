@@ -65,7 +65,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 
 **Sharing.**
 
-- A human is added to a project by an admin by Flisk Account identifier or GitHub login. The invitee must accept. Invitations expire after a fixed period [VERIFY: expiry limits are a service decision, not a Cloudflare limit].
+- A human is added to a project by an admin by Flisk Account identifier or GitHub login. The invitee must accept. Invitations expire after a fixed period (this is a service decision, not a Cloudflare limit).
 - Grants are per project and per environment, never per secret in v1. Sharing is a grant to a Flisk Account identity, never a shared password or public link.
 
 **Least privilege and default deny.**
@@ -84,7 +84,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 
 The evaluator is a pure function of (principal, grants, action, target, context), so it is unit-tested with a table of cases, including default-deny cases.
 
-**Revocation.** Grant changes go through the project's Durable Object [VERIFY: single-writer consistency per object], which serves policy reads for that project. Policy is not read from KV for revocation, because propagation delay could let a revoked grant work briefly [VERIFY: KV propagation delay].
+**Revocation.** Grant changes go through the project's Durable Object (single-threaded, strongly consistent per object; https://developers.cloudflare.com/durable-objects/api/storage-api/), which serves policy reads for that project. Policy is not read from KV for revocation, because propagation delay could let a revoked grant work briefly (KV can take 60 seconds or more to propagate: https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
 ## Consequences
 
@@ -110,7 +110,7 @@ The evaluator is a pure function of (principal, grants, action, target, context)
 - Should `viewer` see secret names in `prod`, or is that itself sensitive?
 - Are custom environments beyond `dev`, `staging` and `prod` needed in v1?
 - Should `deny` rules be user-visible, or an operator-only incident tool?
-- Does the Durable Object revocation path meet the target delay under load [VERIFY]?
+- Does the Durable Object revocation path meet the target delay under load [UNVERIFIED: requires load testing, not answerable from docs]?
 
 ## References
 

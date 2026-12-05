@@ -77,10 +77,10 @@ Choose Option D.
 
 **Cloudflare assumptions (not verified in this ADR):**
 
-- Workers can verify WebAuthn assertions with a maintained library, and challenge state held in a Durable Object can be made single-use. [VERIFY]
-- Turnstile can gate sign-in and enrolment endpoints without a visible challenge for most users. [VERIFY]
-- A Durable Object per user can hold session records with strong enough consistency for immediate revocation. [VERIFY]
-- Rate limiting on authentication endpoints can be done with Workers rate-limiting bindings. [VERIFY]
+- Workers can verify WebAuthn assertions with a maintained library, and challenge state held in a Durable Object can be made single-use (Durable Objects process requests with input/output gates, https://developers.cloudflare.com/durable-objects/api/storage-api/). [UNVERIFIED: choice and maintenance status of a Workers-compatible WebAuthn library not checked]
+- Turnstile can gate sign-in and enrolment endpoints without a visible challenge for most users. [UNVERIFIED: Turnstile challenge modes not checked against docs]
+- A Durable Object per user can hold session records with strong enough consistency for immediate revocation (a Durable Object is a single-threaded, strongly consistent unit; https://developers.cloudflare.com/durable-objects/api/storage-api/).
+- Rate limiting on authentication endpoints can be done with Workers rate-limiting bindings, with caveats. Correction: the binding counts per Cloudflare location, periods are limited to 10 or 60 seconds, and counts are approximate rather than globally exact (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). It suits coarse abuse protection; exact lockout counters (for example failed-attempt limits per account) should live in a Durable Object.
 
 ## Consequences
 
