@@ -1,0 +1,57 @@
+{
+  "rotateAfterDays": 60,
+  "expiresAfterDays": 90,
+  "graceHours": 24,
+  "targets": [
+    {
+      "id": "flisk-cli-build",
+      "enabled": true,
+      "repo": "flisk-sh/flisk-cli",
+      "environment": "build-flisk-si",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si", "flisk.sh"]
+    },
+    {
+      "id": "flisk-inference",
+      "enabled": false,
+      "repo": "flisk-sh/flisk-inference",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "readme-diagram",
+      "enabled": false,
+      "repo": "flisk-sh/readme-diagram",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "chat",
+      "enabled": false,
+      "repo": "flisk-sh/chat",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "studio",
+      "enabled": false,
+      "repo": "flisk-sh/studio",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "founder",
+      "enabled": false,
+      "repo": "flisk-sh/founder",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    }
+  ]
+}
