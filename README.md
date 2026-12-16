@@ -4,9 +4,13 @@ Simple, secure storage of API keys and other secrets, built on Cloudflare (Worke
 
 Goals: simple to understand and run, secure by default, cheap, usable by humans (web, CLI) and by machines (scoped, short-lived tokens). Plaintext secrets are never logged, never stored unencrypted, and returned only to an authorised caller.
 
-## Status: design only, nothing is built
+## Built today: the rotator
 
-This repository contains 20 proposed Architecture Decision Records and no code. Every ADR has status Proposed (2026-12). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price is marked `[VERIFY]` and must be checked before building. No certification or compliance is claimed, and there are no customers. Known contradictions between the ADRs are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
+[`rotator/`](rotator/README.md) makes the Cloudflare API tokens our repositories deploy with, stores them as GitHub Actions secrets and replaces them before they expire. Set it up once with `./rotator/setup.sh`.
+
+## Status of the vault: design only, nothing is built
+
+The vault itself is 20 proposed Architecture Decision Records and no code. Every ADR has status Proposed (2026-12). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price is marked `[VERIFY]` and must be checked before building. No certification or compliance is claimed, and there are no customers. Known contradictions between the ADRs are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
 
 ## ADRs
 
@@ -32,6 +36,7 @@ This repository contains 20 proposed Architecture Decision Records and no code. 
 | [0018](docs/adr/0018-privacy-data-residency-and-compliance.md) | Privacy, residency, compliance | Proposed | Minimal personal data, declared region, deletion by destroying DEKs, and an explicit list of claims we will not make. |
 | [0019](docs/adr/0019-licensing-and-open-source-governance.md) | Licensing and governance | Proposed | Apache-2.0, DCO, two-approver crypto/auth changes, licence allowlist, SBOM and a security policy. |
 | [0020](docs/adr/0020-connector-and-relation-to-the-connectors-vault.md) | Connector and relation to the connectors vault | Proposed | Separate systems; a metadata and approved-write connector; no reveal through the gateway |
+| [0021](docs/adr/0021-cloudflare-token-rotator.md) | Cloudflare token rotator | Proposed | A script and a daily workflow, separate from the vault, that replaces Cloudflare deploy tokens. |
 
 ## License
 

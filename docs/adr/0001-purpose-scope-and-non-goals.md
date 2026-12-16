@@ -78,7 +78,7 @@ Out of scope, recorded as non-goals below. This ADR does not decide the data mod
 - **Not HSM-backed.** We make no claim of hardware key protection, FIPS validation, or tamper-resistant key storage. Master key material is protected by platform facilities and documented as software-level protection. Cloudflare documents only that Secrets Store values are "securely encrypted", cannot be decrypted or read back via API or dashboard once stored, and are accessible only to the associated service (https://developers.cloudflare.com/secrets-store/manage-secrets/); the key hierarchy behind that encryption is not documented there [UNVERIFIED: Secrets Store's internal key management/encryption scheme not documented].
 - **Not a runtime injection platform at launch.** Writing secrets into a running process's environment is a later question; the first release exposes a read API and a CLI.
 - **Not a certified product.** We do not claim certifications, audits or compliance attestations. Any future review is reported as what it is.
-- **Not an upstream rotator.** We do not call provider APIs to rotate keys at OpenAI, AWS, GitHub or similar services.
+- **Not an upstream rotator.** We do not call provider APIs to rotate keys at OpenAI, AWS, GitHub or similar services. The separate tool in `rotator/` does this for our own Cloudflare deploy tokens; see [ADR-0021](0021-cloudflare-token-rotator.md).
 
 ## Target Users
 

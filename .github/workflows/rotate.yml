@@ -1,0 +1,60 @@
+# Replaces the Cloudflare tokens listed in rotator/targets.json before they expire. See rotator/README.md.
+# It never runs for a pull request: the two secrets live in the "rotation" environment, which only main can use.
+name: Rotate secrets
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: One target id from targets.json (empty for all)
+        type: string
+      force:
+        description: Replace the token even when it is not due
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rotate # two runs at once would each make a token
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: rotation
+    permissions:
+      contents: read
+      actions: write # only for the keep-alive step
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rotate
+        env:
+          CLOUDFLARE_PARENT_TOKEN: ${{ secrets.CLOUDFLARE_PARENT_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ secrets.ROTATOR_GITHUB_TOKEN }}
+          ONLY: ${{ inputs.only }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          [ -n "$GH_TOKEN" ] || { echo "::error::ROTATOR_GITHUB_TOKEN is not set. Run rotator/setup.sh once."; exit 1; }
+          args=()
+          [ -z "$ONLY" ] || args+=(--only "$ONLY")
+          [ "$FORCE" != "true" ] || args+=(--force)
+          node rotator/rotate.mjs run "${args[@]}"
+      # GitHub turns off schedules in a public repository after 60 days without activity. Enabling it again is meant to
+      # reset that; if it ever stops anyway, the tokens still last 30 days past their due date.
+      - name: Keep the schedule on
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/rotate.yml/enable"
