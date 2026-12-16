@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/flisk-sh/secrets/main/rotator/targets.schema.json",
+  "title": "Rotator targets",
+  "description": "Which repository gets which Cloudflare API token. How to add one: AGENTS.md in this repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rotateAfterDays", "expiresAfterDays", "graceHours", "targets"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "rotateAfterDays": { "type": "number", "exclusiveMinimum": 0, "description": "Age at which a token is replaced. Must be below expiresAfterDays." },
+    "expiresAfterDays": { "type": "number", "exclusiveMinimum": 0, "description": "Lifetime Cloudflare gives each token." },
+    "graceHours": { "type": "number", "exclusiveMinimum": 0, "description": "How long the old token keeps working after a replacement." },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "enabled", "repo", "secret", "permissions"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique and permanent. It is part of the token's name in Cloudflare; a new id makes a new token and leaves the old one until it expires." },
+          "enabled": { "type": "boolean", "description": "false: listed, but no token is made or replaced." },
+          "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "owner/name. Public repositories only, because this file is public." },
+          "environment": { "type": "string", "minLength": 1, "description": "GitHub environment that holds the secret. It must exist, and the deploy job must name it. Leave out for a repository secret." },
+          "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the GitHub Actions secret, normally CLOUDFLARE_API_TOKEN." },
+          "permissions": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Cloudflare permission names, such as \"Workers Scripts Write\"." },
+          "zones": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Domains the zone permissions apply to. Required when a permission is a zone permission." }
+        }
+      }
+    }
+  }
+}

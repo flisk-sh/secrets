@@ -1,4 +1,5 @@
 {
+  "$schema": "./targets.schema.json",
   "rotateAfterDays": 60,
   "expiresAfterDays": 90,
   "graceHours": 24,

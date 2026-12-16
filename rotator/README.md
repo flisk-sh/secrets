@@ -34,6 +34,8 @@ It only deletes tokens it made itself (their names start with `rotator/<target i
 
 ## Add a repository
 
+The full steps, with examples to copy, are in [AGENTS.md](../AGENTS.md). In short:
+
 1. Add a target to `targets.json`. `environment` is optional; without it the secret is a repository secret.
 2. Give the GitHub token access to that repository.
 3. Merge, then run the workflow with that target's id, and run that repository's deploy to prove the permissions are enough.
