@@ -176,4 +176,21 @@ test("targets.json is valid, and bad configs are refused", () => {
   const [first] = real.targets;
   assert.throws(() => validateConfig({ ...real, rotateAfterDays: 90 }), /must be below/);
   assert.throws(() => validateConfig({ ...real, targets: [first, { ...first, id: "copy" }] }), /same secret/);
+  assert.throws(() => validateConfig({ ...real, targets: [{ ...first, enviroment: "x" }] }), /unknown field "enviroment"/);
+});
+
+test("the schema, the code and the example in AGENTS.md agree", () => {
+  const schema = JSON.parse(readFileSync(new URL("targets.schema.json", import.meta.url), "utf8"));
+  const target = schema.properties.targets.items;
+  const example = JSON.parse(readFileSync(new URL("../AGENTS.md", import.meta.url), "utf8").match(/```json\n([\s\S]*?)```/)[1]);
+  // The example uses every field, so this fails when the code or the schema gains or loses one.
+  assert.deepEqual(Object.keys(example).sort(), Object.keys(target.properties).sort());
+  validateConfig({ ...real, targets: [example] });
+  for (const key of target.required) {
+    const { [key]: _, ...without } = example;
+    assert.throws(() => validateConfig({ ...real, targets: [without] }), `${key} is required`);
+  }
+  const { environment, zones, ...minimal } = example;
+  validateConfig({ ...real, targets: [minimal] });
+  assert.deepEqual(Object.keys(real).sort(), Object.keys(schema.properties).sort());
 });

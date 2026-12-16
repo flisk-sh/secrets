@@ -21,11 +21,19 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets"];
+const TARGET_KEYS = ["id", "enabled", "repo", "environment", "secret", "permissions", "zones"];
+
 /** Cloudflare calls the same permission "Edit" in the dashboard and "Write" in the API. */
 const permissionKey = (name) => name.trim().toLowerCase().replace(/ edit$/, " write");
 
 export function validateConfig(config) {
   const problems = [];
+  // A misspelled "environment" would otherwise store the token where every workflow of the repository can read it.
+  const unknown = (object, known, where) => {
+    for (const key of Object.keys(object)) if (!known.includes(key)) problems.push(`${where} has an unknown field "${key}"`);
+  };
+  unknown(config, CONFIG_KEYS, "the file");
   for (const key of ["rotateAfterDays", "expiresAfterDays", "graceHours"]) {
     if (!(config[key] > 0)) problems.push(`${key} must be a number above 0`);
   }
@@ -33,6 +41,7 @@ export function validateConfig(config) {
   const ids = new Set();
   const places = new Set();
   for (const t of config.targets ?? []) {
+    unknown(t, TARGET_KEYS, `"${t.id}"`);
     if (!/^[a-z0-9-]+$/.test(t.id ?? "")) problems.push(`target id "${t.id}" must be lowercase letters, digits and dashes`);
     if (ids.has(t.id)) problems.push(`target id "${t.id}" is used twice`);
     ids.add(t.id);
