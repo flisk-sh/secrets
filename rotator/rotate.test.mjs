@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cloudflare, createRotator, validateConfig } from "./rotate.mjs";
+import { checkGitHubToken, cloudflare, createRotator, validateConfig } from "./rotate.mjs";
 
 const DAY = 86_400_000;
 const START = Date.parse("2026-12-17T00:00:00Z");
@@ -9,8 +9,8 @@ const ACCOUNT = "a".repeat(32);
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 
 /** A Cloudflare account and a GitHub secret store in memory, with one clock that the tests move. */
-function world({ targets, breakVerify, breakGh } = {}) {
-  const state = { now: START, tokens: [], secrets: new Map(), logs: [], ghArgs: [], made: 0 };
+function world({ targets, breakVerify, breakGh, githubTokens, github, values } = {}) {
+  const state = { now: START, tokens: [], secrets: new Map(), logs: [], ghArgs: [], made: 0, workers: new Map() };
   const config = {
     rotateAfterDays: 60,
     expiresAfterDays: 90,
@@ -18,6 +18,7 @@ function world({ targets, breakVerify, breakGh } = {}) {
     targets: targets ?? [
       { id: "site", enabled: true, repo: "o/site", environment: "prod", secret: "CF", permissions: ["Workers Scripts Edit", "Zone Read"], zones: ["x.si"] },
     ],
+    ...(githubTokens && { githubTokens }),
   };
   const groups = [
     { id: "g-scripts", name: "Workers Scripts Write", scopes: ["com.cloudflare.api.account"] },
@@ -31,6 +32,12 @@ function world({ targets, breakVerify, breakGh } = {}) {
     if (path === `/accounts/${ACCOUNT}/tokens/verify`) {
       const known = bearer === "parent" || state.tokens.some((t) => t.value === bearer);
       return known && !(breakVerify && bearer !== "parent") ? reply({ status: "active" }) : reply(null, 401);
+    }
+    const worker = path.match(/\/workers\/scripts\/([^/]+)\/secrets$/)?.[1];
+    if (worker && method === "PUT") {
+      if (bearer === "parent" || worker === "gone") return reply(null, 404);
+      state.workers.set(worker, JSON.parse(body));
+      return reply({});
     }
     if (bearer !== "parent") return reply(null, 403);
     if (path === "/zones") return reply(searchParams.get("name").endsWith(".si") ? [{ id: "z1", account: { id: ACCOUNT } }] : []);
@@ -62,7 +69,7 @@ function world({ targets, breakVerify, breakGh } = {}) {
     state.secrets.set(`repos/${repo}/${env ? `environments/${env}` : "actions"}/secrets/${name}`, { value: input, at: state.now });
     return "";
   };
-  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, now: () => state.now, wait: async () => {}, log: (line) => state.logs.push(line) });
+  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async () => {}, log: (line) => state.logs.push(line) });
   return { state, run: (options) => rotator().run(options), check: () => rotator().check(), secret: () => state.secrets.get("repos/o/site/environments/prod/secrets/CF")?.value };
 }
 
@@ -171,12 +178,58 @@ test("check fails on a permission or zone that does not exist", async () => {
   await assert.rejects(world({ targets: t({ zones: ["x.nope"] }) }).check(), /Zone x.nope: expected one match, found 0/);
 });
 
+const PAT = "github_pat_SECRET-VALUE";
+const answer = (status, end) => async () => new Response("{}", { status, headers: end ? { "github-authentication-token-expiration": end } : {} });
+const shared = (workers = ["reader"]) => [{ id: "public", from: "PAT", secret: "GITHUB_TOKEN", workers }];
+
+test("the daily run only checks the GitHub token; asking for it by id copies it to the Workers", async () => {
+  const w = world({ githubTokens: shared(["reader", "other"]), values: { PAT }, github: answer(200, "2027-12-17 00:00:00 UTC") });
+  await w.run();
+  assert.equal(w.state.workers.size, 0);
+  assert.match(w.state.logs.at(-1), /public: ok, 365 days left/);
+  await w.run({ only: "public" });
+  assert.deepEqual([...w.state.workers], ["reader", "other"].map((name) => [name, { name: "GITHUB_TOKEN", text: PAT, type: "secret_text" }]));
+  assert.deepEqual(w.state.tokens.map((t) => t.name.split("/")[1]), ["site"], "the temporary Cloudflare token is gone");
+  assert.doesNotMatch([...w.state.logs, ...w.state.ghArgs].join("\n"), /SECRET-VALUE/);
+});
+
+test("a GitHub token that is dead, about to expire or too broad is never copied", async () => {
+  const cases = [
+    [PAT, answer(401), /GitHub refuses it/],
+    [PAT, answer(200, "2026-12-27 00:00:00 +0000"), /expires in 10 days/],
+    ["ghp_classic", answer(200), /not a fine-grained/],
+    [undefined, answer(200), /PAT is not set/],
+  ];
+  for (const [value, github, reason] of cases) {
+    const w = world({ githubTokens: shared(), values: { PAT: value }, github });
+    await assert.rejects(w.run({ only: "public" }), /1 of 1 targets failed: public/);
+    assert.match(w.state.logs.at(-1), reason);
+    assert.equal(w.state.workers.size, 0);
+  }
+  assert.equal(await checkGitHubToken(PAT, { fetch: answer(200) }), "no end date");
+});
+
+test("a GitHub token nobody made yet does not make the daily run red", async () => {
+  const w = world({ githubTokens: shared(), values: {}, github: answer(200) });
+  await w.run();
+  assert.match(w.state.logs.at(-1), /not set yet/);
+});
+
+test("when a Worker does not exist, the run fails and the temporary token is still deleted", async () => {
+  const w = world({ githubTokens: shared(["gone"]), values: { PAT }, github: answer(200) });
+  await assert.rejects(w.run({ only: "public" }), /failed: public/);
+  assert.equal(w.state.tokens.length, 0);
+});
+
 test("targets.json is valid, and bad configs are refused", () => {
   validateConfig(real);
   const [first] = real.targets;
   assert.throws(() => validateConfig({ ...real, rotateAfterDays: 90 }), /must be below/);
   assert.throws(() => validateConfig({ ...real, targets: [first, { ...first, id: "copy" }] }), /same secret/);
   assert.throws(() => validateConfig({ ...real, targets: [{ ...first, enviroment: "x" }] }), /unknown field "enviroment"/);
+  const [token] = real.githubTokens;
+  assert.throws(() => validateConfig({ ...real, githubTokens: [{ ...token, id: first.id }] }), /used twice/);
+  assert.throws(() => validateConfig({ ...real, githubTokens: [{ ...token, workers: [] }] }), /list of Worker names/);
 });
 
 test("the schema, the code and the example in AGENTS.md agree", () => {
@@ -192,5 +245,6 @@ test("the schema, the code and the example in AGENTS.md agree", () => {
   }
   const { environment, zones, ...minimal } = example;
   validateConfig({ ...real, targets: [minimal] });
+  assert.deepEqual(Object.keys(real.githubTokens[0]).sort(), Object.keys(schema.properties.githubTokens.items.properties).sort());
   assert.deepEqual(Object.keys(real).sort(), Object.keys(schema.properties).sort());
 });

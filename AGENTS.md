@@ -38,6 +38,10 @@ Start with the first row and add only what the deploy needs.
 
 Use the names from Cloudflare's [permission list](https://developers.cloudflare.com/fundamentals/api/reference/permissions/). A name that does not exist makes the run fail; it is never ignored.
 
+### Your Worker reads public repositories from GitHub
+
+Do not ask for a token. Add the Worker's name to `workers` under `githubTokens` in `targets.json`, by pull request. After the merge, run the workflow with `-f only=public-github-token`. The Worker then has `GITHUB_TOKEN`: it can read public repositories and nothing else. Keep working without it when GitHub answers 401.
+
 ### The deploy workflow in your repository
 
 ```yaml
@@ -83,10 +87,10 @@ jobs:
 - Never print, log or commit a token, and never ask for one in a chat, issue or pull request.
 - This repository is public. Do not name private repositories in it.
 - One target per repository secret. Do not share a token between repositories.
-- Only Cloudflare API tokens are rotated. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
-- Do not run `rotator/setup.sh`: it needs two tokens that only a person can create.
+- Only Cloudflare API tokens are rotated, and one read-only GitHub token is checked and copied. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
+- Do not run `rotator/setup.sh` or `rotator/github-token.sh`: they need tokens that only a person can create.
 
 ## Working on this repository
 
-- Tests: `node --test rotator/*.test.mjs`. Also run `shellcheck rotator/setup.sh` when you change it.
+- Tests: `node --test rotator/*.test.mjs`. Also run `shellcheck rotator/*.sh` when you change a script.
 - Decisions: [`docs/adr/`](docs/adr). Why repositories ask by pull request: [ADR-0022](docs/adr/0022-how-other-repositories-get-a-token.md).

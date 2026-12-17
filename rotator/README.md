@@ -43,6 +43,22 @@ The full steps, with examples to copy, are in [AGENTS.md](../AGENTS.md). In shor
 
 Targets with `"enabled": false` are proposals. Their permissions were read from each repository's deploy workflow and Wrangler config, and no deploy has run with them yet. Do not list private repositories here: this repository is public.
 
+## The GitHub token for Workers
+
+Some Workers read public repositories from GitHub. Without a token, GitHub allows them 60 calls an hour; with one, 5,000. GitHub has no API to make such a token, so a person does it once a year:
+
+```bash
+./rotator/github-token.sh
+```
+
+It opens a page that is filled in, asks for the token with the input hidden, saves it as `PUBLIC_GITHUB_TOKEN` in the `rotation` environment, and copies it to every Worker listed under `githubTokens` in `targets.json`.
+
+After that:
+
+- The daily run checks the token. It goes red when GitHub refuses it, and from 14 days before it expires.
+- To give it to another Worker that only reads public repositories, add the Worker's name to `workers`, merge, and run the workflow with `-f only=public-github-token`. All of them share one hourly limit, because GitHub counts calls per user.
+- A Worker that writes to GitHub, or reads private repositories, needs its own token. Do not add it here.
+
 ## Commands
 
 ```bash
@@ -62,4 +78,4 @@ The first three need `CLOUDFLARE_PARENT_TOKEN` in the environment.
 
 ## What it does not do
 
-It does not rotate npm, Docker Hub, Discord or Apple credentials, or the two tokens it runs with. The GitHub token expires after a year at most; the daily run goes red when it does.
+It does not rotate npm, Docker Hub, Discord or Apple credentials, or the two tokens it runs with. It checks and copies the GitHub token for Workers, but cannot renew it. The GitHub token expires after a year at most; the daily run goes red when it does.

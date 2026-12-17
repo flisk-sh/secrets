@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Creates a narrow Cloudflare API token for each target in targets.json, stores it as that repository's GitHub Actions
-// secret, and replaces it before it expires. No dependencies: Node 22+ and the `gh` CLI.
+// secret, and replaces it before it expires. It also checks the GitHub tokens a person made, and copies them to the
+// Workers that use them. No dependencies: Node 22+ and the `gh` CLI.
 //
 //   node rotator/rotate.mjs check             the parent token works and every name in targets.json exists; changes nothing
 //   node rotator/rotate.mjs plan              what `run` would do; changes nothing
@@ -9,7 +10,8 @@
 //   ... --force                               replace a token that is not due yet
 //
 // Environment: CLOUDFLARE_PARENT_TOKEN (required), CLOUDFLARE_ACCOUNT_ID (optional: read from the zones when unset), and
-// GH_TOKEN or a `gh auth login` session. No token value is ever printed or passed as a command argument.
+// GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`.
+// No token value is ever printed or passed as a command argument.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -21,8 +23,11 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens"];
 const TARGET_KEYS = ["id", "enabled", "repo", "environment", "secret", "permissions", "zones"];
+const GITHUB_TOKEN_KEYS = ["id", "from", "secret", "workers"];
+/** A GitHub token cannot be renewed by a program, so the run goes red this long before it expires. */
+const WARN_DAYS = 14;
 
 /** Cloudflare calls the same permission "Edit" in the dashboard and "Write" in the API. */
 const permissionKey = (name) => name.trim().toLowerCase().replace(/ edit$/, " write");
@@ -53,6 +58,14 @@ export function validateConfig(config) {
     if (typeof t.enabled !== "boolean") problems.push(`"${t.id}" needs enabled: true or false`);
     if (!t.permissions?.length) problems.push(`"${t.id}" needs at least one permission`);
   }
+  for (const g of config.githubTokens ?? []) {
+    unknown(g, GITHUB_TOKEN_KEYS, `"${g.id}"`);
+    if (!/^[a-z0-9-]+$/.test(g.id ?? "")) problems.push(`GitHub token id "${g.id}" must be lowercase letters, digits and dashes`);
+    if (ids.has(g.id)) problems.push(`id "${g.id}" is used twice`);
+    ids.add(g.id);
+    for (const key of ["from", "secret"]) if (!/^[A-Z][A-Z0-9_]*$/.test(g[key] ?? "")) problems.push(`"${g.id}" needs ${key} in CAPITALS`);
+    if (!g.workers?.length || !g.workers.every((w) => /^[a-z0-9-]+$/.test(w))) problems.push(`"${g.id}" needs a list of Worker names`);
+  }
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -74,6 +87,26 @@ export function cloudflare({ token, fetch: doFetch = fetch }) {
   };
 }
 
+/** Fails unless the token is fine-grained, GitHub accepts it, and it lives for at least WARN_DAYS more. */
+export async function checkGitHubToken(value, { fetch: doFetch = fetch, now = Date.now } = {}) {
+  // Only fine-grained tokens: a classic one can carry write access, and these end up in public-facing Workers.
+  if (!value.startsWith("github_pat_")) throw new Error("it is not a fine-grained GitHub token. Run rotator/github-token.sh");
+  const response = await doFetch("https://api.github.com/rate_limit", {
+    headers: { authorization: `Bearer ${value}`, "user-agent": "flisk-sh-rotator" },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.status === 401) throw new Error("GitHub refuses it (expired or revoked). Run rotator/github-token.sh");
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} to the check`);
+  const header = response.headers.get("github-authentication-token-expiration");
+  if (!header) return "no end date";
+  // "2027-12-17 20:00:00 UTC" or "2027-12-17 20:00:00 +0200"
+  const end = Date.parse(header.replace(/^(\S+) (\S+) UTC$/, "$1T$2Z").replace(/^(\S+) (\S+) ([+-]\d{2}):?(\d{2})$/, "$1T$2$3:$4"));
+  if (Number.isNaN(end)) throw new Error("GitHub sent an end date this script cannot read");
+  const days = Math.floor((end - now()) / DAY);
+  if (days < WARN_DAYS) throw new Error(`it expires in ${days} days. Run rotator/github-token.sh`);
+  return `${days} days left`;
+}
+
 /** The value goes to `gh` on stdin, so it never shows up in a process list. */
 export function gh(args, { input } = {}) {
   return new Promise((resolve, reject) => {
@@ -88,7 +121,7 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config, cf, runGh = gh, accountId, now = Date.now, wait = sleep, log = console.log }) {
+export function createRotator({ config, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
   validateConfig(config);
   const zoneCache = new Map();
   let account = accountId;
@@ -191,16 +224,21 @@ export function createRotator({ config, cf, runGh = gh, accountId, now = Date.no
     }
   }
 
-  async function replace(target) {
-    const id = await accountOf();
-    const { result } = await cf(`/accounts/${id}/tokens`, {
+  async function createToken(target, lifetime) {
+    const { result } = await cf(`/accounts/${await accountOf()}/tokens`, {
       method: "POST",
       body: {
         name: `${PREFIX}${target.id}/${new Date(now()).toISOString().slice(0, 16)}`,
         policies: await policies(target),
-        expires_on: new Date(now() + config.expiresAfterDays * DAY).toISOString().replace(/\.\d+Z$/, "Z"),
+        expires_on: new Date(now() + lifetime).toISOString().replace(/\.\d+Z$/, "Z"),
       },
     });
+    return result;
+  }
+
+  async function replace(target) {
+    const id = await accountOf();
+    const result = await createToken(target, config.expiresAfterDays * DAY);
     try {
       await verify(result.value);
       const where = target.environment ? ["--env", target.environment] : [];
@@ -212,7 +250,27 @@ export function createRotator({ config, cf, runGh = gh, accountId, now = Date.no
     }
   }
 
+  /** Copies one GitHub token to its Workers, with a Cloudflare token that exists only for this call. */
+  async function copyToWorkers(entry, value) {
+    const id = await accountOf();
+    const temporary = await createToken({ id: entry.id, permissions: ["Workers Scripts Write"] }, HOUR);
+    try {
+      await verify(temporary.value);
+      for (const worker of entry.workers) {
+        await cf(`/accounts/${id}/workers/scripts/${worker}/secrets`, {
+          method: "PUT",
+          as: temporary.value,
+          body: { name: entry.secret, text: value, type: "secret_text" },
+        });
+        log(`${entry.id}: copied to ${entry.secret} in the Worker ${worker}`);
+      }
+    } finally {
+      await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`${entry.id}: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+    }
+  }
+
   function select(only) {
+    if (config.githubTokens?.some((g) => g.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (!picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -230,8 +288,9 @@ export function createRotator({ config, cf, runGh = gh, accountId, now = Date.no
     /** One broken target never stops the others; every failure is reported at the end. */
     async run({ only, force = false, dryRun = false } = {}) {
       const targets = select(only);
+      const picked = (config.githubTokens ?? []).filter((g) => !only || g.id === only);
       const id = await accountOf();
-      const tokens = await listTokens();
+      const tokens = targets.length ? await listTokens() : [];
       const failed = [];
       for (const target of targets) {
         if (!target.enabled) {
@@ -255,7 +314,26 @@ export function createRotator({ config, cf, runGh = gh, accountId, now = Date.no
           log(`${target.id}: FAILED, ${error.message}`);
         }
       }
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length} targets failed: ${failed.join(", ")}`);
+      for (const entry of picked) {
+        const value = githubTokens[entry.from];
+        try {
+          if (!value && !only) {
+            log(`${entry.id}: ${entry.from} is not set yet. Run rotator/github-token.sh once.`);
+            continue;
+          }
+          if (!value) throw new Error(`${entry.from} is not set. Run rotator/github-token.sh`);
+          log(`${entry.id}: ok, ${await checkGitHubToken(value, { fetch: githubFetch, now })}`);
+          // Each copy makes a new version of the Worker, so the daily run only checks.
+          if (only || force) {
+            if (dryRun) log(`${entry.id}: would copy it to ${entry.workers.join(", ")}`);
+            else await copyToWorkers(entry, value);
+          }
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length} targets failed: ${failed.join(", ")}`);
     },
   };
 }
@@ -268,7 +346,7 @@ async function main([command, ...flags]) {
   const token = process.env.CLOUDFLARE_PARENT_TOKEN;
   if (!token) throw new Error("CLOUDFLARE_PARENT_TOKEN is not set. Run rotator/setup.sh once.");
   const config = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
-  const rotator = createRotator({ config, cf: cloudflare({ token }), accountId: process.env.CLOUDFLARE_ACCOUNT_ID });
+  const rotator = createRotator({ config, cf: cloudflare({ token }), accountId: process.env.CLOUDFLARE_ACCOUNT_ID, githubTokens: process.env });
   if (command === "check") await rotator.check();
   else await rotator.run({ only, force: flags.includes("--force"), dryRun: command === "plan" });
 }

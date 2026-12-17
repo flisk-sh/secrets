@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: One target id from targets.json (empty for all)
+        description: One id from targets.json (empty for all)
         type: string
       force:
-        description: Replace the token even when it is not due
+        description: Replace tokens that are not due, and copy the GitHub tokens again
         type: boolean
 
 permissions:
@@ -42,6 +42,7 @@ jobs:
           CLOUDFLARE_PARENT_TOKEN: ${{ secrets.CLOUDFLARE_PARENT_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ secrets.ROTATOR_GITHUB_TOKEN }}
+          PUBLIC_GITHUB_TOKEN: ${{ secrets.PUBLIC_GITHUB_TOKEN }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
         run: |

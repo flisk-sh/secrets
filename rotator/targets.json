@@ -54,5 +54,13 @@
       "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
       "zones": ["flisk.si"]
     }
+  ],
+  "githubTokens": [
+    {
+      "id": "public-github-token",
+      "from": "PUBLIC_GITHUB_TOKEN",
+      "secret": "GITHUB_TOKEN",
+      "workers": ["readme-score", "gardener", "readme-diagram"]
+    }
   ]
 }
