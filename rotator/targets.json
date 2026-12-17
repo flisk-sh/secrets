@@ -39,7 +39,7 @@
     },
     {
       "id": "studio",
-      "enabled": false,
+      "enabled": true,
       "repo": "flisk-sh/studio",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
