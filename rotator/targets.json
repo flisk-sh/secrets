@@ -15,7 +15,7 @@
     },
     {
       "id": "flisk-inference",
-      "enabled": false,
+      "enabled": true,
       "repo": "flisk-sh/flisk-inference",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
