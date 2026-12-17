@@ -4,7 +4,7 @@
 set -euo pipefail
 
 repo=flisk-sh/secrets
-url="https://github.com/settings/personal-access-tokens/new?name=flisk-sh+public+read&description=Read+public+repositories+from+Workers&expires_in=366"
+url="https://github.com/settings/personal-access-tokens/new?name=flisk-sh+public+read&description=Read+public+repositories+from+Workers&expires_in=365"
 
 command -v gh >/dev/null || { echo "Install the GitHub CLI first: https://cli.github.com"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Run: gh auth login"; exit 1; }

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=flisk-sh/secrets
 cf_url="https://dash.cloudflare.com/?to=/:account/api-tokens"
-gh_url="https://github.com/settings/personal-access-tokens/new?name=flisk-sh+secret+rotator&target_name=flisk-sh&expires_in=366&secrets=write&environments=write"
+gh_url="https://github.com/settings/personal-access-tokens/new?name=flisk-sh+secret+rotator&target_name=flisk-sh&expires_in=365&secrets=write&environments=write"
 
 command -v gh >/dev/null || { echo "Install the GitHub CLI first: https://cli.github.com"; exit 1; }
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' || { echo "Node 22 or newer is needed."; exit 1; }
