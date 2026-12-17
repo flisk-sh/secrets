@@ -5,7 +5,7 @@
   "description": "Which repository gets which Cloudflare API token. How to add one: AGENTS.md in this repository.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["rotateAfterDays", "expiresAfterDays", "graceHours", "targets"],
+  "required": ["rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens"],
   "properties": {
     "$schema": { "type": "string" },
     "rotateAfterDays": { "type": "number", "exclusiveMinimum": 0, "description": "Age at which a token is replaced. Must be below expiresAfterDays." },
@@ -25,6 +25,21 @@
           "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the GitHub Actions secret, normally CLOUDFLARE_API_TOKEN." },
           "permissions": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Cloudflare permission names, such as \"Workers Scripts Write\"." },
           "zones": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Domains the zone permissions apply to. Required when a permission is a zone permission." }
+        }
+      }
+    },
+    "githubTokens": {
+      "type": "array",
+      "description": "GitHub tokens that a person makes once a year. The daily run checks them; a run with the id copies them to the Workers.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "from", "secret", "workers"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
+          "from": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret in the rotation environment that holds the token." },
+          "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret in each Worker, normally GITHUB_TOKEN." },
+          "workers": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" }, "description": "Names of the Workers that get it. They must already be deployed." }
         }
       }
     }
