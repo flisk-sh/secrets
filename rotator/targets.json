@@ -47,7 +47,7 @@
     },
     {
       "id": "founder",
-      "enabled": false,
+      "enabled": true,
       "repo": "flisk-sh/founder",
       "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
