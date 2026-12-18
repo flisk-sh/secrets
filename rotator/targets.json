@@ -87,7 +87,7 @@
       "enabled": true,
       "app_id_secret": "GEL_APP_ID",
       "key_secret": "GEL_APP_PRIVATE_KEY",
-      "copy_to": ["flisk-sh/gel"],
+      "copy_to": ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check"],
       "must_reach": "org:flisk-sh",
       "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "actions": "read", "metadata": "read" }
     },

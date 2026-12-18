@@ -166,7 +166,8 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   validateConfig(real);
   const gel = real.githubApps.find((a) => a.id === "gel-app");
   assert.deepEqual(gel.permissions, DECLARED);
-  assert.deepEqual(gel.copy_to, ["flisk-sh/gel"]);
+  // gel itself, and the MCP autofix pilots, whose gel-fix.yml calls gel's reusable fixer with their own secrets.
+  assert.deepEqual(gel.copy_to, ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check"]);
   // setup-app.sh asks GitHub for exactly what targets.json declares, so a new App passes its first check.
   const script = readFileSync(new URL("setup-app.sh", import.meta.url), "utf8");
   assert.deepEqual(JSON.parse(script.match(/make_app flisk-gel [\s\S]*?'(\{.*?\})'/)[1]), gel.permissions);
