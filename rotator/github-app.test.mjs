@@ -136,7 +136,7 @@ test("existing secrets are copied again only when the run names the App", async 
   assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_KEY"), KEY);
 });
 
-test("an App that is off, or has no secrets yet, is never checked or copied", async () => {
+test("an App that is off, or not made yet, is never checked or copied, and only a run asking for it goes red", async () => {
   const off = world({ entry: app({ enabled: false }) });
   await off.run();
   assert.match(off.state.logs.at(-1), /gel-app: off/);
@@ -144,7 +144,10 @@ test("an App that is off, or has no secrets yet, is never checked or copied", as
   assert.equal(off.state.minted.length + off.state.secrets.size, 0);
 
   const w = world({ entry: app({ app_id_secret: "UNSET" }) });
-  await assert.rejects(w.run(), /failed: gel-app/);
+  await w.run();
+  assert.match(w.state.logs.at(-1), /UNSET and APP_KEY are not set yet\. Run rotator\/setup-app\.sh once/);
+  assert.equal(w.state.jwts.length + w.state.secrets.size, 0);
+  await assert.rejects(w.run({ only: "gel-app" }), /failed: gel-app/);
   assert.match(w.state.logs.at(-1), /UNSET or APP_KEY is not set\. Run rotator\/setup-app\.sh/);
 });
 
@@ -161,6 +164,10 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   assert.deepEqual(gel.permissions, DECLARED);
   assert.deepEqual(gel.copy_to, ["flisk-sh/gel"]);
   assert.equal(gel.must_reach, "org:flisk-sh");
+  const rotatorApp = real.githubApps.find((a) => a.id === "rotator-app");
+  assert.deepEqual(rotatorApp.permissions, { secrets: "write", environments: "write", metadata: "read" });
+  assert.deepEqual(rotatorApp.copy_to, [], "the rotator's key stays in this repository");
+  assert.ok(!Object.keys(gel.permissions).includes("secrets"), "GEL's App cannot write secrets");
   const bad = (over) => () => validateConfig({ ...real, githubApps: [{ ...gel, ...over }] });
   assert.throws(bad({ permissions: { ...DECLARED, administration: "read" } }), /must not ask for the administration/);
   assert.throws(bad({ kind: "cloudflare" }), /needs kind: "github-app"/);

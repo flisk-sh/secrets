@@ -472,6 +472,11 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
         }
         try {
           const [appId, key] = [githubTokens[entry.app_id_secret], githubTokens[entry.key_secret]];
+          // Until a person has made the App, the daily run waits for it; the first run after that checks and copies.
+          if ((!appId || !key) && !only) {
+            log(`${entry.id}: ${entry.app_id_secret} and ${entry.key_secret} are not set yet. Run rotator/setup-app.sh once.`);
+            continue;
+          }
           if (!appId || !key) throw new Error(`${entry.app_id_secret} or ${entry.key_secret} is not set. Run rotator/setup-app.sh`);
           log(`${entry.id}: ok, installed on ${await checkApp(entry, appId, key)} repositories with the declared permissions, test token made and revoked`);
           // Copies only what is missing: an existing copy is the same key, and writing it again changes nothing.

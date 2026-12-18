@@ -84,12 +84,22 @@
     {
       "id": "gel-app",
       "kind": "github-app",
-      "enabled": false,
+      "enabled": true,
       "app_id_secret": "GEL_APP_ID",
       "key_secret": "GEL_APP_PRIVATE_KEY",
       "copy_to": ["flisk-sh/gel"],
       "must_reach": "org:flisk-sh",
       "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "metadata": "read" }
+    },
+    {
+      "id": "rotator-app",
+      "kind": "github-app",
+      "enabled": true,
+      "app_id_secret": "ROTATOR_APP_ID",
+      "key_secret": "ROTATOR_APP_PRIVATE_KEY",
+      "copy_to": [],
+      "must_reach": "org:flisk-sh",
+      "permissions": { "secrets": "write", "environments": "write", "metadata": "read" }
     }
   ],
   "githubTokens": [

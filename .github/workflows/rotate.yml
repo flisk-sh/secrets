@@ -29,6 +29,8 @@ jobs:
     permissions:
       contents: read
       actions: write # only for the keep-alive step
+    env:
+      HAS_ROTATOR_APP: ${{ secrets.ROTATOR_APP_ID != '' && secrets.ROTATOR_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -37,19 +39,34 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      # The flisk-rotator App (ADR-0024) writes the secrets once rotator/setup-app.sh has made it. It is installed on all
+      # repositories, so a new target needs no token change. Until then, the hand-made ROTATOR_GITHUB_TOKEN does it.
+      - name: Token of the flisk-rotator App
+        id: app
+        if: env.HAS_ROTATOR_APP == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.ROTATOR_APP_ID }}
+          private-key: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          owner: flisk-sh
+          permission-secrets: write
+          permission-environments: write
+          permission-metadata: read
       - name: Rotate
         env:
           CLOUDFLARE_PARENT_TOKEN: ${{ secrets.CLOUDFLARE_PARENT_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GH_TOKEN: ${{ secrets.ROTATOR_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.ROTATOR_GITHUB_TOKEN }}
           PUBLIC_GITHUB_TOKEN: ${{ secrets.PUBLIC_GITHUB_TOKEN }}
           GEL_APP_ID: ${{ secrets.GEL_APP_ID }} # the github-app target gel-app; see rotator/setup-app.sh
           GEL_APP_PRIVATE_KEY: ${{ secrets.GEL_APP_PRIVATE_KEY }}
+          ROTATOR_APP_ID: ${{ secrets.ROTATOR_APP_ID }} # the github-app target rotator-app
+          ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
         run: |
           set -euo pipefail
-          [ -n "$GH_TOKEN" ] || { echo "::error::ROTATOR_GITHUB_TOKEN is not set. Run rotator/setup.sh once."; exit 1; }
+          [ -n "$GH_TOKEN" ] || { echo "::error::Neither the flisk-rotator App nor ROTATOR_GITHUB_TOKEN is set. Run rotator/setup-app.sh once."; exit 1; }
           args=()
           [ -z "$ONLY" ] || args+=(--only "$ONLY")
           [ "$FORCE" != "true" ] || args+=(--force)

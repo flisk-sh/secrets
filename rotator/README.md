@@ -13,7 +13,7 @@ It is a script and a daily workflow, not the vault service described in the ADRs
 It opens two pages and asks for two tokens, with the input hidden:
 
 1. **Cloudflare parent token**: `Account API Tokens: Edit` and `Zone: Read`. It makes the other tokens.
-2. **GitHub fine-grained token**: `Secrets: write` and `Environments: write`, for the repositories in `targets.json` only. It stores them.
+2. **GitHub fine-grained token**: `Secrets: write` and `Environments: write`, for the repositories in `targets.json` only. It stores them. Once `setup-app.sh` has made the `flisk-rotator` App, the run uses the App instead, and this token is only a fallback.
 
 Both are saved in the `rotation` environment of this repository, which only the `main` branch can use.
 
@@ -67,7 +67,14 @@ GEL writes to every flisk-sh repository: it opens fix pull requests and merges t
 ./rotator/setup-app.sh
 ```
 
-It opens a page that sends GitHub the App's manifest (name, permissions, no webhook, private), saves the App ID and private key as `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` in the `rotation` environment, and opens the page to install it on all repositories. Then set `enabled` to `true` on `gel-app` in `targets.json`.
+It makes two Apps, one after the other. For each, it opens a page that sends GitHub the App's manifest (name, permissions, no webhook, private), saves the App ID and private key in the `rotation` environment, and opens the page to install it on all repositories:
+
+| App | Used by | Permissions | Secrets |
+| --- | --- | --- | --- |
+| `flisk-gel` | GEL, through `copy_to` | contents, pull requests, workflows, checks: write; metadata: read | `GEL_APP_ID`, `GEL_APP_PRIVATE_KEY` |
+| `flisk-rotator` | the rotate run itself, to write Actions secrets | secrets, environments: write; metadata: read | `ROTATOR_APP_ID`, `ROTATOR_APP_PRIVATE_KEY` |
+
+Both targets are on. Until their secrets exist, the daily run only says so; the first run after the script checks them and copies. Because `flisk-rotator` is installed on all repositories, a new target needs no token change. An App whose secrets are already saved is skipped, so the script is safe to run again.
 
 After that, the daily run:
 
@@ -77,7 +84,7 @@ After that, the daily run:
 - mints a test installation token, uses it for the check, and revokes it;
 - copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to each repository in `copy_to` where they are missing. With `-f only=gel-app` it copies them again everywhere.
 
-The rotator's GitHub token needs `Secrets: write` on each `copy_to` repository.
+The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has to be granted per repository.
 
 ## Commands
 

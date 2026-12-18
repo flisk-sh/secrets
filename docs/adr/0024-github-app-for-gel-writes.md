@@ -42,6 +42,16 @@ Option 3: the GitHub App `flisk-gel`, owned by the flisk-sh organization.
 - **Copying is rare.** The App ID and key are copied to `copy_to` only when a secret is missing there, or when the run names the target (`-f only=gel-app`), as in ADR-0023. An existing copy is the same key, so the daily run does not write it again.
 - **Revoking is one click**: uninstall the App in the organization settings, or delete it. Every token it minted stops working within the hour.
 
+### A second App for the rotator's own writes
+
+The rotate run stores secrets in other repositories with `ROTATOR_GITHUB_TOKEN`, a fine-grained token a person makes once a year and widens by hand for every new repository. It has the same problems as GEL's token, so it gets the same fix: the App `flisk-rotator`.
+
+- **Permissions**: `secrets` and `environments` write, `metadata` read. Nothing else: it cannot read code or push.
+- **Installed on all repositories**, so a new target works without anyone changing a token.
+- **Its key stays in the `rotation` environment** (`copy_to` is empty). The workflow mints an installation token for each run with `actions/create-github-app-token`, and falls back to `ROTATOR_GITHUB_TOKEN` while the App does not exist.
+- **Separate from `flisk-gel` on purpose.** Writing secrets in every repository must not be in the hands of every repository that GEL's key is copied to.
+- The daily run checks it like `flisk-gel`: reach, permissions, and a test token.
+
 ### Consequences
 
 Good:
@@ -56,7 +66,8 @@ Bad:
 - The key does not expire. If it leaks, whoever has it can push to every repository until someone notices and revokes it. Generating a new key and running the copy is manual, because GitHub has no API to create App keys.
 - `workflows: write` means the App can change CI in every repository. Branch protection still applies; protect `main` where it matters.
 - Anyone who can merge to `main` here, or push to a `copy_to` repository's workflows, can use the key. Keep `copy_to` short.
-- A person must create and install the App once, and accept new permissions when they grow. The rotator cannot do either.
+- A person must create and install the two Apps once (`rotator/setup-app.sh`), and accept new permissions when they grow. The rotator cannot do either.
+- `flisk-rotator` can overwrite any Actions secret in the organization. Its key is as sensitive as the Cloudflare parent token and lives next to it.
 
 ## More information
 
