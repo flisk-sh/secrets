@@ -13,7 +13,7 @@ const { privateKey: KEY, publicKey } = generateKeyPairSync("rsa", {
   privateKeyEncoding: { type: "pkcs1", format: "pem" },
   publicKeyEncoding: { type: "spki", format: "pem" },
 });
-const DECLARED = { contents: "write", pull_requests: "write", workflows: "write", checks: "write", metadata: "read" };
+const DECLARED = { contents: "write", pull_requests: "write", workflows: "write", checks: "write", actions: "read", metadata: "read" };
 const app = (over = {}) => ({
   id: "gel-app",
   kind: "github-app",
@@ -112,6 +112,10 @@ test("a repository the App does not reach makes the run red and is named, unless
 
 test("an installation with fewer permissions than declared makes the run red", async () => {
   const w = world({ granted: { ...DECLARED, workflows: "read", checks: undefined } });
+  // An App made before actions: read was declared lacks it until an owner accepts the change.
+  const old = world({ granted: { ...DECLARED, actions: undefined } });
+  await assert.rejects(old.run(), /failed: gel-app/);
+  assert.match(old.state.logs.at(-1), /actions: none \(needs read\)/);
   await assert.rejects(w.run(), /failed: gel-app/);
   assert.match(w.state.logs.at(-1), /fewer permissions than targets.json declares: workflows: read \(needs write\), checks: none \(needs write\)/);
   assert.equal(w.state.minted.length, 0, "no token is made with a broken installation");
@@ -163,6 +167,11 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   const gel = real.githubApps.find((a) => a.id === "gel-app");
   assert.deepEqual(gel.permissions, DECLARED);
   assert.deepEqual(gel.copy_to, ["flisk-sh/gel"]);
+  // setup-app.sh asks GitHub for exactly what targets.json declares, so a new App passes its first check.
+  const script = readFileSync(new URL("setup-app.sh", import.meta.url), "utf8");
+  assert.deepEqual(JSON.parse(script.match(/make_app flisk-gel [\s\S]*?'(\{.*?\})'/)[1]), gel.permissions);
+  const rotatorEntry = real.githubApps.find((a) => a.id === "rotator-app");
+  assert.deepEqual(JSON.parse(script.match(/make_app flisk-rotator [\s\S]*?'(\{.*?\})'/)[1]), rotatorEntry.permissions);
   assert.equal(gel.must_reach, "org:flisk-sh");
   const rotatorApp = real.githubApps.find((a) => a.id === "rotator-app");
   assert.deepEqual(rotatorApp.permissions, { secrets: "write", environments: "write", metadata: "read" });

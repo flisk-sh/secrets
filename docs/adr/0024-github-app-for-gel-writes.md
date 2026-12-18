@@ -33,7 +33,7 @@ How should GEL authenticate its writes so that nothing expires unnoticed and acc
 
 Option 3: the GitHub App `flisk-gel`, owned by the flisk-sh organization.
 
-- **Permissions**: `contents`, `pull_requests`, `workflows` and `checks` write; `metadata` read. **No `administration` permission**: the App cannot change branch protection or repository settings, or delete a repository. The rotator refuses a target that asks for it, and goes red if the installation has it.
+- **Permissions**: `contents`, `pull_requests`, `workflows` and `checks` write; `actions` and `metadata` read (`actions` so GEL can download workflow artifacts). **No `administration` permission**: the App cannot change branch protection or repository settings, or delete a repository. The rotator refuses a target that asks for it, and goes red if the installation has it.
 - **Installed on all repositories**, private to the organization (not public), with no webhook. New repositories are covered without anyone acting.
 - **The private key lives only in GitHub Actions secrets**: in the `rotation` environment of this repository, which only `main` can use, and as repository secrets in the repositories listed in `copy_to` (today only flisk-sh/gel). It is never written to a file, a log or a command argument. [`rotator/setup-app.sh`](../../rotator/setup-app.sh) receives it from GitHub and passes it straight to `gh secret set`.
 - **This repository owns the App ID and key.** Other repositories get them by pull request here (ADR-0022), as a target of kind `github-app` in `rotator/targets.json`.

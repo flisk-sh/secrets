@@ -89,7 +89,7 @@
       "key_secret": "GEL_APP_PRIVATE_KEY",
       "copy_to": ["flisk-sh/gel"],
       "must_reach": "org:flisk-sh",
-      "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "metadata": "read" }
+      "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "actions": "read", "metadata": "read" }
     },
     {
       "id": "rotator-app",

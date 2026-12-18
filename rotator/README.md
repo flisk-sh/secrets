@@ -71,7 +71,7 @@ It makes two Apps, one after the other. For each, it opens a page that sends Git
 
 | App | Used by | Permissions | Secrets |
 | --- | --- | --- | --- |
-| `flisk-gel` | GEL, through `copy_to` | contents, pull requests, workflows, checks: write; metadata: read | `GEL_APP_ID`, `GEL_APP_PRIVATE_KEY` |
+| `flisk-gel` | GEL, through `copy_to` | contents, pull requests, workflows, checks: write; actions, metadata: read | `GEL_APP_ID`, `GEL_APP_PRIVATE_KEY` |
 | `flisk-rotator` | the rotate run itself, to write Actions secrets | secrets, environments: write; metadata: read | `ROTATOR_APP_ID`, `ROTATOR_APP_PRIVATE_KEY` |
 
 Both targets are on. Until their secrets exist, the daily run only says so; the first run after the script checks them and copies. Because `flisk-rotator` is installed on all repositories, a new target needs no token change. An App whose secrets are already saved is skipped, so the script is safe to run again.
