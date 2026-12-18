@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Creates a narrow Cloudflare API token for each target in targets.json, stores it as that repository's GitHub Actions
 // secret, and replaces it before it expires. It also checks the GitHub tokens a person made, and copies them to the
-// Workers that use them. No dependencies: Node 22+ and the `gh` CLI.
+// Workers that use them, and checks the GitHub App other repositories write with (kind github-app, in githubApps).
+// No dependencies: Node 22+ and the `gh` CLI.
 //
 //   node rotator/rotate.mjs check             the parent token works and every name in targets.json exists; changes nothing
 //   node rotator/rotate.mjs plan              what `run` would do; changes nothing
@@ -10,7 +11,8 @@
 //   ... --force                               replace a token that is not due yet
 //
 // Environment: CLOUDFLARE_PARENT_TOKEN (required), CLOUDFLARE_ACCOUNT_ID (optional: read from the zones when unset), and
-// GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`.
+// GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`, and
+// each entry of githubApps reads its App ID and private key from the variables named in app_id_secret and key_secret.
 // No token value is ever printed or passed as a command argument.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -23,9 +25,12 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps"];
 const TARGET_KEYS = ["id", "enabled", "repo", "environment", "secret", "permissions", "zones"];
 const GITHUB_TOKEN_KEYS = ["id", "from", "secret", "workers"];
+const GITHUB_APP_KEYS = ["id", "kind", "enabled", "app_id_secret", "key_secret", "copy_to", "must_reach", "permissions"];
+/** GitHub App permission levels, weakest first. */
+const LEVELS = ["read", "write", "admin"];
 /** A GitHub token cannot be renewed by a program, so the run goes red this long before it expires. */
 const WARN_DAYS = 14;
 
@@ -66,6 +71,21 @@ export function validateConfig(config) {
     for (const key of ["from", "secret"]) if (!/^[A-Z][A-Z0-9_]*$/.test(g[key] ?? "")) problems.push(`"${g.id}" needs ${key} in CAPITALS`);
     if (!g.workers?.length || !g.workers.every((w) => /^[a-z0-9-]+$/.test(w))) problems.push(`"${g.id}" needs a list of Worker names`);
   }
+  for (const a of config.githubApps ?? []) {
+    unknown(a, GITHUB_APP_KEYS, `"${a.id}"`);
+    if (!/^[a-z0-9-]+$/.test(a.id ?? "")) problems.push(`GitHub App id "${a.id}" must be lowercase letters, digits and dashes`);
+    if (ids.has(a.id)) problems.push(`id "${a.id}" is used twice`);
+    ids.add(a.id);
+    if (a.kind !== "github-app") problems.push(`"${a.id}" needs kind: "github-app"`);
+    if (typeof a.enabled !== "boolean") problems.push(`"${a.id}" needs enabled: true or false`);
+    for (const key of ["app_id_secret", "key_secret"]) if (!/^[A-Z][A-Z0-9_]*$/.test(a[key] ?? "")) problems.push(`"${a.id}" needs ${key} in CAPITALS`);
+    if (!Array.isArray(a.copy_to) || !a.copy_to.every((r) => /^[\w.-]+\/[\w.-]+$/.test(r))) problems.push(`"${a.id}" needs copy_to as a list of owner/name`);
+    if (!/^org:[\w.-]+$/.test(a.must_reach ?? "")) problems.push(`"${a.id}" needs must_reach as org:<name>`);
+    const permissions = Object.entries(a.permissions ?? {});
+    if (!permissions.length || !permissions.every(([k, v]) => /^[a-z_]+$/.test(k) && LEVELS.includes(v))) problems.push(`"${a.id}" needs permissions as { name: "read" | "write" }`);
+    // ADR-0024: the App that writes to every repository must not be able to change their settings or delete them.
+    if (a.permissions?.administration) problems.push(`"${a.id}" must not ask for the administration permission`);
+  }
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -105,6 +125,44 @@ export async function checkGitHubToken(value, { fetch: doFetch = fetch, now = Da
   const days = Math.floor((end - now()) / DAY);
   if (days < WARN_DAYS) throw new Error(`it expires in ${days} days. Run rotator/github-token.sh`);
   return `${days} days left`;
+}
+
+const base64url = (bytes) => Buffer.from(bytes).toString("base64url");
+
+/** DER length bytes. */
+const derLength = (n) => (n < 128 ? [n] : n < 256 ? [0x81, n] : n < 65536 ? [0x82, n >> 8, n & 255] : [0x83, n >> 16, (n >> 8) & 255, n & 255]);
+
+/**
+ * GitHub gives an App's private key as PKCS#1 ("BEGIN RSA PRIVATE KEY"); WebCrypto reads only PKCS#8. Wrapping one in the
+ * other is a fixed header: SEQUENCE { INTEGER 0, SEQUENCE { rsaEncryption, NULL }, OCTET STRING <pkcs1> }.
+ */
+export function pemToPkcs8(pem) {
+  const match = /-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (RSA )?PRIVATE KEY-----/.exec(pem ?? "");
+  if (!match) throw new Error("the private key is not a PEM key. Run rotator/setup-app.sh");
+  const der = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+  if (!match[1]) return der;
+  const algorithm = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
+  const octets = [0x04, ...derLength(der.length)];
+  const body = [0x02, 0x01, 0x00, ...algorithm, ...octets];
+  return Buffer.concat([Buffer.from([0x30, ...derLength(body.length + der.length), ...body]), der]);
+}
+
+/** A JSON Web Token that proves we hold the App's key, signed with WebCrypto. GitHub accepts it for at most 10 minutes. */
+export async function appJwt(appId, pem, now = Date.now) {
+  const key = await crypto.subtle.importKey("pkcs8", pemToPkcs8(pem), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const seconds = Math.floor(now() / 1000);
+  // A minute back for clock drift, nine ahead to stay under GitHub's limit of ten.
+  const claims = { iat: seconds - 60, exp: seconds + 540, iss: String(appId).trim() };
+  const unsigned = `${base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${base64url(JSON.stringify(claims))}`;
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  return `${unsigned}.${base64url(new Uint8Array(signature))}`;
+}
+
+/** Every permission that is missing, or weaker than declared. */
+export function weakerPermissions(declared, granted = {}) {
+  return Object.entries(declared)
+    .filter(([name, level]) => LEVELS.indexOf(granted[name]) < LEVELS.indexOf(level))
+    .map(([name, level]) => `${name}: ${granted[name] ?? "none"} (needs ${level})`);
 }
 
 /** The value goes to `gh` on stdin, so it never shows up in a process list. */
@@ -269,10 +327,83 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
     }
   }
 
+  /** One call to api.github.com. Throws with the status, never with the token. */
+  async function github(path, { method = "GET", as } = {}) {
+    const response = await githubFetch(`https://api.github.com${path}`, {
+      method,
+      headers: { authorization: `Bearer ${as}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "flisk-sh-rotator" },
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`GitHub ${method} ${path.split("?")[0]} answered ${response.status}`);
+    return response.status === 204 ? null : response.json();
+  }
+
+  /** All pages of a list; `pick` takes the items out of one page. */
+  async function githubAll(path, as, pick = (page) => page) {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const items = pick(await github(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`, { as }));
+      all.push(...items);
+      if (items.length < 100) return all;
+    }
+  }
+
+  /**
+   * The App is installed on the whole organization with at least the declared permissions, and can still make a token.
+   * Repositories are named only when they are public: the log of this public repository is public too.
+   */
+  async function checkApp(entry, appId, key) {
+    const org = entry.must_reach.slice("org:".length);
+    const jwt = await appJwt(appId, key, now);
+    const installations = await githubAll("/app/installations", jwt);
+    const installation = installations.find((i) => i.account?.login?.toLowerCase() === org.toLowerCase());
+    if (!installation) throw new Error(`the App is not installed on ${org}. Install it on all repositories: rotator/setup-app.sh prints the page`);
+    if (installation.suspended_at) throw new Error(`the App is suspended on ${org}. Unsuspend it in the organization settings`);
+    const weaker = weakerPermissions(entry.permissions, installation.permissions);
+    if (weaker.length) throw new Error(`the installation has fewer permissions than targets.json declares: ${weaker.join(", ")}. Accept the new permissions in the organization settings`);
+    if (installation.permissions?.administration) throw new Error("the installation has the administration permission, which ADR-0024 forbids. Remove it from the App");
+    const { token } = await github(`/app/installations/${installation.id}/access_tokens`, { method: "POST", as: jwt });
+    try {
+      const covered = new Set((await githubAll("/installation/repositories", token, (page) => page.repositories)).map((r) => r.full_name.toLowerCase()));
+      const missing = (await githubAll(`/orgs/${org}/repos?type=all`, token)).filter((r) => !r.archived && !covered.has(r.full_name.toLowerCase()));
+      if (missing.length || installation.repository_selection !== "all") {
+        const named = missing.filter((r) => !r.private).map((r) => r.full_name);
+        const hidden = missing.length - named.length;
+        const list = [...named, ...(hidden ? [`${hidden} private`] : [])].join(", ");
+        throw new Error(`the App does not reach every repository of ${org}${list ? `: ${list}` : ""}. Set its installation to "All repositories"`);
+      }
+      return covered.size;
+    } finally {
+      // The test token lives an hour unless revoked; nobody needs it after this check.
+      await github("/installation/token", { method: "DELETE", as: token }).catch(() => log(`${entry.id}: could not revoke the test token; it expires within an hour`));
+    }
+  }
+
+  /** Copies the App ID and key to repositories that lack them, or to all of them when asked by id. */
+  async function copyApp(entry, values, { all, dryRun }) {
+    for (const repo of entry.copy_to) {
+      for (const name of [entry.app_id_secret, entry.key_secret]) {
+        let exists = true;
+        try {
+          await runGh(["api", `repos/${repo}/actions/secrets/${name}`]);
+        } catch (error) {
+          if (!/HTTP 404/.test(error.stderr ?? "")) throw error;
+          exists = false;
+        }
+        if (exists && !all) continue;
+        if (!dryRun) await runGh(["secret", "set", name, "--repo", repo], { input: values[name] });
+        log(`${entry.id}: ${dryRun ? "would copy" : "copied"} ${name} to ${repo}${exists ? "" : " (it was missing)"}`);
+      }
+    }
+  }
+
   function select(only) {
     if (config.githubTokens?.some((g) => g.id === only)) return [];
+    const app = config.githubApps?.find((a) => a.id === only);
+    if (app && !app.enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
+    if (app) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
-    if (!picked.length) throw new Error(`No target called "${only}" in targets.json`);
+    if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
     return picked;
   }
@@ -333,7 +464,24 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length} targets failed: ${failed.join(", ")}`);
+      const apps = (config.githubApps ?? []).filter((a) => !only || a.id === only);
+      for (const entry of apps) {
+        if (!entry.enabled) {
+          log(`${entry.id}: off`);
+          continue;
+        }
+        try {
+          const [appId, key] = [githubTokens[entry.app_id_secret], githubTokens[entry.key_secret]];
+          if (!appId || !key) throw new Error(`${entry.app_id_secret} or ${entry.key_secret} is not set. Run rotator/setup-app.sh`);
+          log(`${entry.id}: ok, installed on ${await checkApp(entry, appId, key)} repositories with the declared permissions, test token made and revoked`);
+          // Copies only what is missing: an existing copy is the same key, and writing it again changes nothing.
+          await copyApp(entry, { [entry.app_id_secret]: appId, [entry.key_secret]: key }, { all: only === entry.id, dryRun });
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length} targets failed: ${failed.join(", ")}`);
     },
   };
 }

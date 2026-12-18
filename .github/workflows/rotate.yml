@@ -11,7 +11,7 @@ on:
         description: One id from targets.json (empty for all)
         type: string
       force:
-        description: Replace tokens that are not due, and copy the GitHub tokens again
+        description: Replace tokens that are not due, and copy the GitHub tokens again (a github-app copies again only with its id in only)
         type: boolean
 
 permissions:
@@ -43,6 +43,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ secrets.ROTATOR_GITHUB_TOKEN }}
           PUBLIC_GITHUB_TOKEN: ${{ secrets.PUBLIC_GITHUB_TOKEN }}
+          GEL_APP_ID: ${{ secrets.GEL_APP_ID }} # the github-app target gel-app; see rotator/setup-app.sh
+          GEL_APP_PRIVATE_KEY: ${{ secrets.GEL_APP_PRIVATE_KEY }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
         run: |

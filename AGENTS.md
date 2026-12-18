@@ -67,6 +67,30 @@ jobs:
 
 `CLOUDFLARE_ACCOUNT_ID` is already an organization secret. Do not add it.
 
+### Your repository needs to write to other repos: use the gel-app target
+
+Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write, metadata read, installed on all repositories. It has no `administration` permission, and none will be added.
+
+1. Add your repository to `copy_to` of the `gel-app` entry under `githubApps` in [`rotator/targets.json`](rotator/targets.json), by pull request. Say why it needs to write to other repositories.
+2. After the merge: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-app`. It copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to your repository as Actions secrets. The daily run also copies them where they are missing.
+3. In your workflow, mint a token for each job. It lasts an hour; narrow it to the repositories the job writes to:
+
+   ```yaml
+   - uses: actions/create-github-app-token@v3
+     id: app
+     with:
+       app-id: ${{ secrets.GEL_APP_ID }}
+       private-key: ${{ secrets.GEL_APP_PRIVATE_KEY }}
+       owner: flisk-sh
+   - run: gh pr create --fill
+     env:
+       GH_TOKEN: ${{ steps.app.outputs.token }}
+   ```
+
+4. If your job needs a permission the App does not have, open a pull request that changes the ADR and `permissions` together. A person then accepts it in the organization settings.
+
+Never print the key or a minted token, and never copy them to another place. To withdraw the App at once, an owner uninstalls it in the organization settings.
+
 ## What you can rely on
 
 - The secret is replaced every 60 days under the same name. Read it at deploy time; never copy it to another place.
@@ -87,8 +111,8 @@ jobs:
 - Never print, log or commit a token, and never ask for one in a chat, issue or pull request.
 - This repository is public. Do not name private repositories in it.
 - One target per repository secret. Do not share a token between repositories.
-- Only Cloudflare API tokens are rotated, and one read-only GitHub token is checked and copied. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
-- Do not run `rotator/setup.sh` or `rotator/github-token.sh`: they need tokens that only a person can create.
+- Only Cloudflare API tokens are rotated. One read-only GitHub token and one GitHub App (`gel-app`) are checked and copied. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
+- Do not run `rotator/setup.sh`, `rotator/github-token.sh` or `rotator/setup-app.sh`: they need tokens or clicks that only a person can make.
 
 ## Working on this repository
 

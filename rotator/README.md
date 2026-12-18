@@ -59,6 +59,26 @@ After that:
 - To give it to another Worker that only reads public repositories, add the Worker's name to `workers`, merge, and run the workflow with `-f only=public-github-token`. All of them share one hourly limit, because GitHub counts calls per user.
 - A Worker that writes to GitHub, or reads private repositories, needs its own token. Do not add it here.
 
+## The GitHub App for writes (kind `github-app`)
+
+GEL writes to every flisk-sh repository: it opens fix pull requests and merges them. It does that as the GitHub App `flisk-gel`, not with a personal token ([ADR-0024](../docs/adr/0024-github-app-for-gel-writes.md)). An owner of the organization makes the App once:
+
+```bash
+./rotator/setup-app.sh
+```
+
+It opens a page that sends GitHub the App's manifest (name, permissions, no webhook, private), saves the App ID and private key as `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` in the `rotation` environment, and opens the page to install it on all repositories. Then set `enabled` to `true` on `gel-app` in `targets.json`.
+
+After that, the daily run:
+
+- signs a JWT with the key and finds the installation on the organization in `must_reach`;
+- goes red when a repository that is not archived is not covered, naming it when it is public;
+- goes red when the installation has fewer permissions than `permissions` declares, or has `administration`;
+- mints a test installation token, uses it for the check, and revokes it;
+- copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to each repository in `copy_to` where they are missing. With `-f only=gel-app` it copies them again everywhere.
+
+The rotator's GitHub token needs `Secrets: write` on each `copy_to` repository.
+
 ## Commands
 
 ```bash
@@ -75,7 +95,8 @@ The first three need `CLOUDFLARE_PARENT_TOKEN` in the environment.
 - **A deploy token**: run the workflow with its target id and `force`, then delete the old token in the Cloudflare dashboard. A forced run keeps the old one for 24 hours.
 - **The parent token**: delete it in the Cloudflare dashboard, then run `setup.sh` again. It can create tokens with other permissions, so also look for tokens you do not recognise.
 - **The GitHub token**: revoke it on GitHub, then run `setup.sh` again. It can overwrite secrets but not read them.
+- **The GitHub App's key** (`GEL_APP_PRIVATE_KEY`): uninstall the App in the organization settings at once; that stops every token minted with it. Then generate a new key on the App's settings page, delete the old one, save the new one with `gh secret set GEL_APP_PRIVATE_KEY --repo flisk-sh/secrets --env rotation`, install the App again, and run the workflow with `-f only=gel-app`.
 
 ## What it does not do
 
-It does not rotate npm, Docker Hub, Discord or Apple credentials, or the two tokens it runs with. It checks and copies the GitHub token for Workers, but cannot renew it. The GitHub token expires after a year at most; the daily run goes red when it does.
+It does not rotate npm, Docker Hub, Discord or Apple credentials, or the two tokens it runs with. It checks and copies the GitHub token for Workers and the GitHub App's key, but cannot renew either. The GitHub token expires after a year at most; the daily run goes red when it does.

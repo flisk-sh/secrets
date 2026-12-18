@@ -62,6 +62,34 @@
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
       "zones": ["flisk.si"]
+    },
+    {
+      "id": "real-package",
+      "enabled": true,
+      "repo": "flisk-sh/real-package",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "pin-check",
+      "enabled": true,
+      "repo": "flisk-sh/pin-check",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    }
+  ],
+  "githubApps": [
+    {
+      "id": "gel-app",
+      "kind": "github-app",
+      "enabled": false,
+      "app_id_secret": "GEL_APP_ID",
+      "key_secret": "GEL_APP_PRIVATE_KEY",
+      "copy_to": ["flisk-sh/gel"],
+      "must_reach": "org:flisk-sh",
+      "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "metadata": "read" }
     }
   ],
   "githubTokens": [

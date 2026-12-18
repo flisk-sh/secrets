@@ -28,6 +28,31 @@
         }
       }
     },
+    "githubApps": {
+      "type": "array",
+      "description": "Targets of kind github-app: a GitHub App that other repositories write with (ADR-0024). The daily run checks it; its App ID and key are copied to copy_to when missing, or when the run names its id.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "enabled", "app_id_secret", "key_secret", "copy_to", "must_reach", "permissions"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
+          "kind": { "const": "github-app", "description": "The only kind of this list." },
+          "enabled": { "type": "boolean", "description": "false until rotator/setup-app.sh has made the App: listed, but not checked or copied." },
+          "app_id_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App ID." },
+          "key_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App's private key." },
+          "copy_to": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" }, "description": "owner/name of the repositories that mint tokens with the App. Public repositories only." },
+          "must_reach": { "type": "string", "pattern": "^org:[\\w.-]+$", "description": "org:<name>. The run is red unless the App is installed on every repository of that organization that is not archived." },
+          "permissions": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "pattern": "^[a-z_]+$", "not": { "const": "administration" } },
+            "additionalProperties": { "enum": ["read", "write"] },
+            "description": "The least the installation must have, as GitHub names them (contents, pull_requests, workflows, checks, metadata). administration is refused."
+          }
+        }
+      }
+    },
     "githubTokens": {
       "type": "array",
       "description": "GitHub tokens that a person makes once a year. The daily run checks them; a run with the id copies them to the Workers.",
