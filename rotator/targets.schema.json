@@ -38,10 +38,10 @@
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
           "kind": { "const": "github-app", "description": "The only kind of this list." },
-          "enabled": { "type": "boolean", "description": "false until rotator/setup-app.sh has made the App: listed, but not checked or copied." },
+          "enabled": { "type": "boolean", "description": "false: listed, but not checked or copied. While its two secrets are not set, the daily run only says so." },
           "app_id_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App ID." },
           "key_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App's private key." },
-          "copy_to": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" }, "description": "owner/name of the repositories that mint tokens with the App. Public repositories only." },
+          "copy_to": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" }, "description": "owner/name of the repositories that mint tokens with the App. Public repositories only. Empty when only this repository uses it." },
           "must_reach": { "type": "string", "pattern": "^org:[\\w.-]+$", "description": "org:<name>. The run is red unless the App is installed on every repository of that organization that is not archived." },
           "permissions": {
             "type": "object",

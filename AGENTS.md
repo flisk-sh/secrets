@@ -22,7 +22,7 @@ Do not ask a person to create a token, and do not paste one anywhere. Open a pul
 
 2. Run `node --test rotator/*.test.mjs` (Node 22+, no install, no credentials). It checks `targets.json`.
 3. Open the pull request. Say which GitHub environment the repository uses, and that it exists.
-4. Ask a maintainer for two things you cannot do: add the repository to the rotator's GitHub token, and merge.
+4. Ask a maintainer to merge. The rotator writes secrets as the `flisk-rotator` GitHub App, installed on all repositories, so no token needs changing ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)). Until that App exists, the maintainer also adds the repository to the hand-made `ROTATOR_GITHUB_TOKEN`.
 5. After the merge: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=my-site`. Without it, the daily run at 05:23 UTC does the same.
 6. Run your deploy. Only a green deploy proves the permissions are enough.
 
@@ -72,7 +72,7 @@ jobs:
 Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write, metadata read, installed on all repositories. It has no `administration` permission, and none will be added.
 
 1. Add your repository to `copy_to` of the `gel-app` entry under `githubApps` in [`rotator/targets.json`](rotator/targets.json), by pull request. Say why it needs to write to other repositories.
-2. After the merge: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-app`. It copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to your repository as Actions secrets. The daily run also copies them where they are missing.
+2. After the merge, the daily run copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to your repository as Actions secrets. To have them now: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-app`.
 3. In your workflow, mint a token for each job. It lasts an hour; narrow it to the repositories the job writes to:
 
    ```yaml
@@ -103,7 +103,7 @@ Never print the key or a minted token, and never copy them to another place. To 
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` is empty in the deploy | The target is off or missing, or the job has no `environment:` line | Compare the job with the target in `targets.json` |
 | Cloudflare answers `403` or `Authentication error` in the deploy | A permission or zone is missing from the target | Add it here, merge, then run the workflow with `-f only=<id> -f force=true` |
-| `<id>: FAILED, gh ...` with `HTTP 403` or `HTTP 404` in the rotate run | The rotator's GitHub token cannot reach the repository, or the environment does not exist | A maintainer adds the repository to that token, or creates the environment |
+| `<id>: FAILED, gh ...` with `HTTP 403` or `HTTP 404` in the rotate run | The `flisk-rotator` App is not installed on all repositories (or, before it exists, `ROTATOR_GITHUB_TOKEN` cannot reach the repository), or the environment does not exist | A maintainer sets the App's installation to "All repositories", or creates the environment |
 | `Zone <name>: expected one match, found 0` | The zone is misspelled or in another account | Fix `zones` |
 
 ## Rules
