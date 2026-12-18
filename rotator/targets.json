@@ -78,6 +78,30 @@
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
       "zones": ["flisk.si"]
+    },
+    {
+      "id": "link-preview",
+      "enabled": true,
+      "repo": "flisk-sh/link-preview",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "mail-score",
+      "enabled": true,
+      "repo": "flisk-sh/mail-score",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
+    },
+    {
+      "id": "eol-check",
+      "enabled": true,
+      "repo": "flisk-sh/eol-check",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si"]
     }
   ],
   "githubApps": [
@@ -87,7 +111,7 @@
       "enabled": true,
       "app_id_secret": "GEL_APP_ID",
       "key_secret": "GEL_APP_PRIVATE_KEY",
-      "copy_to": ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check"],
+      "copy_to": ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check"],
       "must_reach": "org:flisk-sh",
       "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "actions": "read", "metadata": "read" }
     },
