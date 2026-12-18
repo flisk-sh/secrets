@@ -69,7 +69,7 @@ jobs:
 
 ### Your repository needs to write to other repos: use the gel-app target
 
-Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write, metadata read, installed on all repositories. It has no `administration` permission, and none will be added.
+Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write; actions and metadata read; installed on all repositories. It has no `administration` permission, and none will be added.
 
 1. Add your repository to `copy_to` of the `gel-app` entry under `githubApps` in [`rotator/targets.json`](rotator/targets.json), by pull request. Say why it needs to write to other repositories.
 2. After the merge, the daily run copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to your repository as Actions secrets. To have them now: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-app`.

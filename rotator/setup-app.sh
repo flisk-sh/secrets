@@ -40,17 +40,25 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 const state = randomBytes(16).toString("hex");
+let port;
+let done = false;
 const server = createServer((request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
+  // A browser also asks for /favicon.ico, sometimes after the code has arrived: answer only the two pages, and only once.
+  if (done || !["/", "/done"].includes(url.pathname)) {
+    response.writeHead(404).end();
+    return;
+  }
   if (url.pathname === "/done") {
     const code = url.searchParams.get("code");
     if (url.searchParams.get("state") !== state || !/^[\w-]+$/.test(code ?? "")) {
       response.writeHead(400).end("This answer did not come from the page this script opened.");
       return;
     }
+    done = true;
     response.writeHead(200, { "content-type": "text/plain" }).end("The App is made. Go back to the terminal.");
-    process.stdout.write(code);
-    server.close();
+    // stdout is a pipe, which Node writes asynchronously on macOS: exit only once the code is out.
+    process.stdout.write(code, () => process.exit(0));
     return;
   }
   const manifest = {
@@ -59,7 +67,7 @@ const server = createServer((request, response) => {
     description: process.env.DESCRIPTION,
     public: false,
     hook_attributes: { url: process.env.URL, active: false },
-    redirect_url: `http://127.0.0.1:${server.address().port}/done`,
+    redirect_url: `http://127.0.0.1:${port}/done`,
     default_permissions: JSON.parse(process.env.PERMISSIONS),
     default_events: [],
   };
@@ -70,7 +78,8 @@ const server = createServer((request, response) => {
 <script>document.forms[0].submit()</script>`);
 });
 server.listen(0, "127.0.0.1", () => {
-  const page = `http://127.0.0.1:${server.address().port}/`;
+  port = server.address().port;
+  const page = `http://127.0.0.1:${port}/`;
   console.error(`     ${page}`);
   execFile("open", [page], (error) => error && execFile("xdg-open", [page], () => {}));
 });
@@ -96,7 +105,7 @@ setTimeout(() => { console.error("No answer from GitHub in 15 minutes."); proces
 
 make_app flisk-gel GEL_APP_ID GEL_APP_PRIVATE_KEY https://github.com/flisk-sh/gel \
   "GEL: opens and merges fix pull requests in flisk-sh repositories. See flisk-sh/secrets ADR-0024." \
-  '{"contents":"write","pull_requests":"write","workflows":"write","checks":"write","metadata":"read"}'
+  '{"contents":"write","pull_requests":"write","workflows":"write","checks":"write","actions":"read","metadata":"read"}'
 make_app flisk-rotator ROTATOR_APP_ID ROTATOR_APP_PRIVATE_KEY https://github.com/flisk-sh/secrets \
   "Stores the deploy tokens and App keys of flisk-sh/secrets as Actions secrets. See ADR-0024." \
   '{"secrets":"write","environments":"write","metadata":"read"}'
