@@ -53,6 +53,45 @@
         }
       }
     },
+    "mcpProbeKeys": {
+      "type": "array",
+      "description": "Keys that let GEL probe MCP servers which need one (ADR-0025). Each key only opens the handshake and tools/list. A run makes new keys for every server when a copy_to secret is missing, or with --only <id> --force; never on a schedule.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "servers", "copy_to"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
+          "servers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url", "worker", "worker_secret"],
+              "properties": {
+                "url": { "type": "string", "pattern": "^https://[^\\s/]+/\\S*$", "description": "The MCP endpoint, as GEL calls it. The key in the JSON map." },
+                "worker": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Name of the Worker that serves it. It must already be deployed." },
+                "worker_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the Worker secret that holds the key." }
+              }
+            }
+          },
+          "copy_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["repo", "secret"],
+              "properties": {
+                "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "owner/name. Public repositories only." },
+                "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Actions secret that gets the JSON map {url: key}." }
+              }
+            }
+          }
+        }
+      }
+    },
     "githubTokens": {
       "type": "array",
       "description": "GitHub tokens that a person makes once a year. The daily run checks them; a run with the id copies them to the Workers.",

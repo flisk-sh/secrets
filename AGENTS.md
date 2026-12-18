@@ -91,6 +91,10 @@ Do not make a personal access token, and do not ask for one. flisk-sh has one Gi
 
 Never print the key or a minted token, and never copy them to another place. To withdraw the App at once, an owner uninstalls it in the organization settings.
 
+### Your MCP server needs a key, and GEL must probe it
+
+Do not paste a key into GEL. Add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json), with its `/mcp` URL, Worker name and Worker secret name ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. After the merge, run `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-probe-keys -f force=true`. It makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
+
 ## What you can rely on
 
 - The secret is replaced every 60 days under the same name. Read it at deploy time; never copy it to another place.

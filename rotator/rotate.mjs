@@ -13,8 +13,10 @@
 // Environment: CLOUDFLARE_PARENT_TOKEN (required), CLOUDFLARE_ACCOUNT_ID (optional: read from the zones when unset), and
 // GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`, and
 // each entry of githubApps reads its App ID and private key from the variables named in app_id_secret and key_secret.
+// Each entry of mcpProbeKeys is made here: one key per MCP server, set in its Worker and, as one JSON map, in copy_to.
 // No token value is ever printed or passed as a command argument.
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -25,7 +27,10 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys"];
+const PROBE_KEYS = ["id", "servers", "copy_to"];
+const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
+const PROBE_COPY_KEYS = ["repo", "secret"];
 const TARGET_KEYS = ["id", "enabled", "repo", "environment", "secret", "permissions", "zones"];
 const GITHUB_TOKEN_KEYS = ["id", "from", "secret", "workers"];
 const GITHUB_APP_KEYS = ["id", "kind", "enabled", "app_id_secret", "key_secret", "copy_to", "must_reach", "permissions"];
@@ -85,6 +90,26 @@ export function validateConfig(config) {
     if (!permissions.length || !permissions.every(([k, v]) => /^[a-z_]+$/.test(k) && LEVELS.includes(v))) problems.push(`"${a.id}" needs permissions as { name: "read" | "write" }`);
     // ADR-0024: the App that writes to every repository must not be able to change their settings or delete them.
     if (a.permissions?.administration) problems.push(`"${a.id}" must not ask for the administration permission`);
+  }
+  for (const p of config.mcpProbeKeys ?? []) {
+    unknown(p, PROBE_KEYS, `"${p.id}"`);
+    if (!/^[a-z0-9-]+$/.test(p.id ?? "")) problems.push(`probe key id "${p.id}" must be lowercase letters, digits and dashes`);
+    if (ids.has(p.id)) problems.push(`id "${p.id}" is used twice`);
+    ids.add(p.id);
+    if (!p.servers?.length) problems.push(`"${p.id}" needs at least one server`);
+    for (const s of p.servers ?? []) {
+      unknown(s, PROBE_SERVER_KEYS, `a server of "${p.id}"`);
+      if (!/^https:\/\/[^\s/]+\/\S*$/.test(s.url ?? "")) problems.push(`"${p.id}" needs each server url as https://host/path`);
+      if (!/^[a-z0-9-]+$/.test(s.worker ?? "")) problems.push(`"${p.id}" needs each server's worker as a Worker name`);
+      if (!/^[A-Z][A-Z0-9_]*$/.test(s.worker_secret ?? "")) problems.push(`"${p.id}" needs each worker_secret in CAPITALS`);
+    }
+    if (new Set((p.servers ?? []).map((s) => s.url)).size !== (p.servers ?? []).length) problems.push(`"${p.id}" lists a server url twice`);
+    if (!p.copy_to?.length) problems.push(`"${p.id}" needs at least one copy_to`);
+    for (const c of p.copy_to ?? []) {
+      unknown(c, PROBE_COPY_KEYS, `a copy_to of "${p.id}"`);
+      if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo ?? "")) problems.push(`"${p.id}" needs each copy_to repo as owner/name`);
+      if (!/^[A-Z][A-Z0-9_]*$/.test(c.secret ?? "")) problems.push(`"${p.id}" needs each copy_to secret in CAPITALS`);
+    }
   }
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
@@ -327,6 +352,45 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
     }
   }
 
+  /** True when the Actions secret exists in the repository. */
+  async function hasSecret(repo, name) {
+    try {
+      await runGh(["api", `repos/${repo}/actions/secrets/${name}`]);
+      return true;
+    } catch (error) {
+      if (/HTTP 404/.test(error.stderr ?? "")) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * Makes a new key for every server, sets it in the server's Worker, then writes all of them as one JSON map {url: key}
+   * to every copy_to secret. Workers first: a failure before GitHub leaves the copy_to secret missing (or old), and the
+   * next run that sees it missing makes new keys for all of them again.
+   */
+  async function makeProbeKeys(entry) {
+    const keys = Object.fromEntries(entry.servers.map((s) => [s.url, `gelp_${randomBytes(16).toString("hex")}`]));
+    const id = await accountOf();
+    const temporary = await createToken({ id: entry.id, permissions: ["Workers Scripts Write"] }, HOUR);
+    try {
+      await verify(temporary.value);
+      for (const server of entry.servers) {
+        await cf(`/accounts/${id}/workers/scripts/${server.worker}/secrets`, {
+          method: "PUT",
+          as: temporary.value,
+          body: { name: server.worker_secret, text: keys[server.url], type: "secret_text" },
+        });
+        log(`${entry.id}: set a new ${server.worker_secret} in the Worker ${server.worker} for ${server.url}`);
+      }
+    } finally {
+      await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`${entry.id}: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+    }
+    for (const target of entry.copy_to) {
+      await runGh(["secret", "set", target.secret, "--repo", target.repo], { input: JSON.stringify(keys) });
+      log(`${entry.id}: wrote ${target.secret} in ${target.repo} (${entry.servers.length} keys)`);
+    }
+  }
+
   /** One call to api.github.com. Throws with the status, never with the token. */
   async function github(path, { method = "GET", as } = {}) {
     const response = await githubFetch(`https://api.github.com${path}`, {
@@ -402,6 +466,7 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
     const app = config.githubApps?.find((a) => a.id === only);
     if (app && !app.enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
     if (app) return [];
+    if (config.mcpProbeKeys?.some((p) => p.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -486,7 +551,30 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length} targets failed: ${failed.join(", ")}`);
+      // Probe keys are never replaced on a schedule (ADR-0025): a key only opens the handshake and tools/list, and a
+      // replacement would leave GEL and the Worker with different keys for a while. They are made when a copy is missing,
+      // or when a run names the entry and forces it.
+      const probes = (config.mcpProbeKeys ?? []).filter((p) => !only || p.id === only);
+      for (const entry of probes) {
+        try {
+          const missing = [];
+          for (const target of entry.copy_to) if (!(await hasSecret(target.repo, target.secret))) missing.push(`${target.secret} in ${target.repo}`);
+          const reason = missing.length ? `missing: ${missing.join(", ")}` : only === entry.id && force ? "--force" : "";
+          if (!reason) {
+            log(`${entry.id}: ok, ${entry.copy_to.length} copies exist, ${entry.servers.length} servers`);
+            continue;
+          }
+          if (dryRun) log(`${entry.id}: would make new keys for ${entry.servers.length} servers (${reason})`);
+          else {
+            await makeProbeKeys(entry);
+            log(`${entry.id}: made new keys (${reason})`);
+          }
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length} targets failed: ${failed.join(", ")}`);
     },
   };
 }
