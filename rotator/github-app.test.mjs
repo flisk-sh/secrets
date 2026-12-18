@@ -1,0 +1,173 @@
+// Tests for targets of kind github-app (ADR-0024). Run with: node --test rotator/*.test.mjs
+import assert from "node:assert/strict";
+import { generateKeyPairSync, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { appJwt, createRotator, pemToPkcs8, validateConfig, weakerPermissions } from "./rotate.mjs";
+
+const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
+const START = Date.parse("2026-12-18T00:00:00Z");
+// GitHub hands out PKCS#1 keys; the rotator must read them with WebCrypto, which only reads PKCS#8.
+const { privateKey: KEY, publicKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
+const DECLARED = { contents: "write", pull_requests: "write", workflows: "write", checks: "write", metadata: "read" };
+const app = (over = {}) => ({
+  id: "gel-app",
+  kind: "github-app",
+  enabled: true,
+  app_id_secret: "APP_ID",
+  key_secret: "APP_KEY",
+  copy_to: ["o/gel"],
+  must_reach: "org:o",
+  permissions: DECLARED,
+  ...over,
+});
+const repo = (name, extra = {}) => ({ full_name: `o/${name}`, archived: false, private: false, ...extra });
+
+/** api.github.com and the GitHub secrets of the copy_to repositories, in memory. */
+function world({ entry = app(), granted = DECLARED, selection = "all", org = [repo("gel"), repo("site")], covered, secrets = {} } = {}) {
+  const state = { logs: [], ghArgs: [], secrets: new Map(Object.entries(secrets)), minted: [], revoked: [], jwts: [] };
+  const reply = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
+  const github = async (url, { method, headers }) => {
+    const { pathname, searchParams } = new URL(url);
+    const bearer = headers.authorization.slice(7);
+    const page = Number(searchParams.get("page") ?? 1);
+    if (pathname.startsWith("/app/")) {
+      const [header, claims, signature] = bearer.split(".");
+      const signed = verify("sha256", Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, "base64url"));
+      if (!signed) return reply({}, 401);
+      state.jwts.push(JSON.parse(Buffer.from(claims, "base64url")));
+      if (pathname === "/app/installations") {
+        return reply(page > 1 ? [] : [{ id: 7, account: { login: "o" }, permissions: granted, repository_selection: selection }]);
+      }
+      if (pathname === "/app/installations/7/access_tokens" && method === "POST") {
+        const token = `ghs_SECRET-VALUE-${state.minted.length + 1}`;
+        state.minted.push(token);
+        return reply({ token }, 201);
+      }
+    }
+    if (!state.minted.includes(bearer) || state.revoked.includes(bearer)) return reply({}, 401);
+    if (pathname === "/installation/token" && method === "DELETE") {
+      state.revoked.push(bearer);
+      return reply(null, 204);
+    }
+    const slice = (list) => list.slice((page - 1) * 100, page * 100);
+    if (pathname === "/installation/repositories") return reply({ repositories: slice(covered ?? org) });
+    if (pathname === "/orgs/o/repos") return reply(slice(org));
+    return reply({}, 404);
+  };
+  const runGh = async (args, { input } = {}) => {
+    state.ghArgs.push(args.join(" "));
+    if (args[0] === "api") {
+      if (!state.secrets.has(args[1])) throw Object.assign(new Error("gh"), { stderr: "gh: Not Found (HTTP 404)" });
+      return "{}";
+    }
+    const [, , name, , target] = args;
+    state.secrets.set(`repos/${target}/actions/secrets/${name}`, input);
+    return "";
+  };
+  const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], githubApps: [entry] };
+  const cf = async () => {
+    throw new Error("a github-app target must not call Cloudflare");
+  };
+  const rotator = () =>
+    createRotator({ config, cf, runGh, accountId: "a", githubTokens: { APP_ID: "123", APP_KEY: KEY }, githubFetch: github, now: () => START, log: (line) => state.logs.push(line) });
+  return { state, run: (options) => rotator().run(options) };
+}
+
+test("a valid App: installed everywhere, enough permissions, test token made and revoked, secrets copied once", async () => {
+  const w = world();
+  await w.run();
+  assert.match(w.state.logs.join("\n"), /gel-app: ok, installed on 2 repositories/);
+  assert.equal(w.state.minted.length, 1);
+  assert.deepEqual(w.state.revoked, w.state.minted, "the test token is revoked");
+  assert.deepEqual(w.state.jwts[0], { iat: START / 1000 - 60, exp: START / 1000 + 540, iss: "123" });
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_ID"), "123");
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_KEY"), KEY);
+  // The next daily run finds both secrets and writes nothing.
+  const writes = () => w.state.ghArgs.filter((a) => a.startsWith("secret set")).length;
+  assert.equal(writes(), 2);
+  await w.run();
+  assert.equal(writes(), 2);
+  assert.doesNotMatch([...w.state.logs, ...w.state.ghArgs].join("\n"), /SECRET-VALUE|PRIVATE KEY/);
+});
+
+test("a repository the App does not reach makes the run red and is named, unless it is private or archived", async () => {
+  const org = [repo("gel"), repo("site"), repo("forgotten"), repo("hidden", { private: true }), repo("old", { archived: true })];
+  const w = world({ org, covered: [repo("gel"), repo("site")], selection: "selected" });
+  await assert.rejects(w.run(), /1 of 1 targets failed: gel-app/);
+  const line = w.state.logs.at(-1);
+  assert.match(line, /does not reach every repository of o: o\/forgotten, 1 private\. Set its installation to "All repositories"/);
+  assert.doesNotMatch(line, /hidden|old/);
+  assert.deepEqual(w.state.revoked, w.state.minted, "the test token is revoked also when the check fails");
+  assert.equal(w.state.secrets.size, 0, "nothing is copied from a failed check");
+
+  const selected = world({ selection: "selected" });
+  await assert.rejects(selected.run(), /failed: gel-app/);
+  assert.match(selected.state.logs.at(-1), /"All repositories"/, "selected repositories are red even when they are all picked today");
+});
+
+test("an installation with fewer permissions than declared makes the run red", async () => {
+  const w = world({ granted: { ...DECLARED, workflows: "read", checks: undefined } });
+  await assert.rejects(w.run(), /failed: gel-app/);
+  assert.match(w.state.logs.at(-1), /fewer permissions than targets.json declares: workflows: read \(needs write\), checks: none \(needs write\)/);
+  assert.equal(w.state.minted.length, 0, "no token is made with a broken installation");
+
+  const admin = world({ granted: { ...DECLARED, administration: "write" } });
+  await assert.rejects(admin.run(), /failed: gel-app/);
+  assert.match(admin.state.logs.at(-1), /administration permission/);
+
+  assert.deepEqual(weakerPermissions({ contents: "read" }, { contents: "write" }), [], "more than declared is enough");
+});
+
+test("existing secrets are copied again only when the run names the App", async () => {
+  const secrets = { "repos/o/gel/actions/secrets/APP_ID": "old", "repos/o/gel/actions/secrets/APP_KEY": "old" };
+  const w = world({ secrets });
+  await w.run();
+  await w.run({ force: true });
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_ID"), "old", "neither the daily run nor --force overwrites");
+  await w.run({ only: "gel-app", dryRun: true });
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_ID"), "old", "plan changes nothing");
+  await w.run({ only: "gel-app" });
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_ID"), "123");
+  assert.equal(w.state.secrets.get("repos/o/gel/actions/secrets/APP_KEY"), KEY);
+});
+
+test("an App that is off, or has no secrets yet, is never checked or copied", async () => {
+  const off = world({ entry: app({ enabled: false }) });
+  await off.run();
+  assert.match(off.state.logs.at(-1), /gel-app: off/);
+  await assert.rejects(off.run({ only: "gel-app" }), /is off/);
+  assert.equal(off.state.minted.length + off.state.secrets.size, 0);
+
+  const w = world({ entry: app({ app_id_secret: "UNSET" }) });
+  await assert.rejects(w.run(), /failed: gel-app/);
+  assert.match(w.state.logs.at(-1), /UNSET or APP_KEY is not set\. Run rotator\/setup-app\.sh/);
+});
+
+test("the JWT is signed with WebCrypto from a PKCS#1 or a PKCS#8 key", async () => {
+  const pkcs8 = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" } }).privateKey;
+  assert.equal((await appJwt(1, pkcs8, () => START)).split(".").length, 3);
+  assert.equal(pemToPkcs8(KEY)[0], 0x30);
+  assert.throws(() => pemToPkcs8("not a key"), /not a PEM key/);
+});
+
+test("targets.json declares gel-app as ADR-0024 says, and bad entries are refused", () => {
+  validateConfig(real);
+  const gel = real.githubApps.find((a) => a.id === "gel-app");
+  assert.deepEqual(gel.permissions, DECLARED);
+  assert.deepEqual(gel.copy_to, ["flisk-sh/gel"]);
+  assert.equal(gel.must_reach, "org:flisk-sh");
+  const bad = (over) => () => validateConfig({ ...real, githubApps: [{ ...gel, ...over }] });
+  assert.throws(bad({ permissions: { ...DECLARED, administration: "read" } }), /must not ask for the administration/);
+  assert.throws(bad({ kind: "cloudflare" }), /needs kind: "github-app"/);
+  assert.throws(bad({ must_reach: "flisk-sh" }), /must_reach as org/);
+  assert.throws(bad({ copyTo: [] }), /unknown field "copyTo"/);
+  assert.throws(bad({ id: real.targets[0].id }), /used twice/);
+  const schema = JSON.parse(readFileSync(new URL("targets.schema.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(gel).sort(), Object.keys(schema.properties.githubApps.items.properties).sort());
+  assert.deepEqual(schema.properties.githubApps.items.required.sort(), Object.keys(gel).sort());
+});

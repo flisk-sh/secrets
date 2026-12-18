@@ -41,6 +41,7 @@ The vault itself is 20 proposed Architecture Decision Records and no code. Every
 | [0021](docs/adr/0021-cloudflare-token-rotator.md) | Cloudflare token rotator | Proposed | A script and a daily workflow, separate from the vault, that replaces Cloudflare deploy tokens. |
 | [0022](docs/adr/0022-how-other-repositories-get-a-token.md) | How other repositories get a token | Proposed | Add a target by pull request; `AGENTS.md` is the one page to read. |
 | [0023](docs/adr/0023-github-token-for-workers.md) | GitHub token for Workers | Proposed | A person makes one read-only token a year; the rotator checks it daily and copies it to Workers. |
+| [0024](docs/adr/0024-github-app-for-gel-writes.md) | GitHub App for GEL writes | Proposed | GEL writes with the GitHub App `flisk-gel` instead of a personal token; the rotator checks its reach and permissions daily. |
 
 ## License
 
