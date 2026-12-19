@@ -407,6 +407,14 @@
               "type": "string",
               "pattern": "^/"
             }
+          },
+          "restore": {
+            "type": "array",
+            "description": "Descriptions of rules turned off by mistake: turned on again once and marked [keep].",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           }
         }
       }

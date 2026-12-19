@@ -347,6 +347,10 @@
       ],
       "paths": [
         "/mcp"
+      ],
+      "restore": [
+        "Challenge bots on tools.flisk.si (botnet flood, 2026-12-04)",
+        "Challenge fake browsers (HTTP/1.1), file scanners, Meta AI crawler (any IP, 2026-12-16)"
       ]
     }
   ]

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { blocksPath, disabledRule, enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
+import { blocksPath, disabledRule, enforceOpenPaths, mayExempt, validateOpenPaths } from "./open-paths.mjs";
 import { validateConfig } from "./rotate.mjs";
 
 const citable = { id: "r1", description: "citable GET /mcp block", action: "block", enabled: true, expression: '(http.host eq "citable.flisk.si" and http.request.uri.path eq "/mcp" and http.request.method eq "GET")' };
@@ -77,5 +77,31 @@ test("openPaths entries are validated, and the real file keeps /mcp open on flis
   assert.equal(problems.length, 4);
   const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
   validateConfig(real);
-  assert.deepEqual(real.openPaths, [{ id: "mcp-open", zones: ["flisk.si"], paths: ["/mcp"] }]);
+  assert.deepEqual(real.openPaths[0].paths, ["/mcp"]);
+  assert.deepEqual(real.openPaths[0].zones, ["flisk.si"]);
+});
+
+test("a rule that exempts the path is never turned off", () => {
+  const exempt = { id: "b", description: "Challenge bots", action: "managed_challenge", enabled: true, expression: '(cf.client.bot) and not starts_with(http.request.uri.path, "/mcp")' };
+  assert.equal(blocksPath(exempt, ["/mcp"]), false);
+  assert.equal(blocksPath({ ...exempt, expression: '(http.request.uri.path ne "/mcp" and http.request.version eq "HTTP/1.1")' }, ["/mcp"]), false);
+  assert.equal(blocksPath({ ...exempt, expression: '!(http.request.uri.path in {"/mcp"})' }, ["/mcp"]), false);
+  assert.equal(mayExempt('http.request.uri.path eq "/mcp"'), false);
+  assert.equal(blocksPath(citable, ["/mcp"]), true, "the citable rule is still found");
+});
+
+test("a rule in restore is turned on again once and marked [keep], and is then left alone", async () => {
+  const bots = { id: "b", description: "Challenge bots on tools.flisk.si (botnet flood, 2026-12-04)", action: "managed_challenge", enabled: false, expression: '(cf.client.bot and http.request.uri.path eq "/mcp")' };
+  const D = bots.description;
+  const f = fakeCf([{ ...bots }]);
+  const { opts } = deps(f.cf);
+  const e = { ...entry, restore: [D] };
+  await enforceOpenPaths(e, opts);
+  const patches = f.calls.filter((c) => c.method === "PATCH");
+  assert.equal(patches.length, 1, "turned on, and not turned off again in the same run");
+  assert.equal(patches[0].body.enabled, true);
+  assert.equal(patches[0].body.description, `${D} [keep]`);
+  const again = fakeCf([{ ...bots, enabled: true, description: `${D} [keep]` }]);
+  await enforceOpenPaths(e, deps(again.cf).opts);
+  assert.equal(again.calls.some((c) => c.method === "PATCH"), false);
 });
