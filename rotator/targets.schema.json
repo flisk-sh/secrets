@@ -53,6 +53,27 @@
         }
       }
     },
+    "discover": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["org", "trust_writers_of"],
+      "description": "Every run reads the public repositories of org and adds, in memory, what they need (ADR-0026): a deploy target when a workflow reads cloudflare_secret and the repository has a Wrangler config; github_app's secrets when a workflow reads its app_id_secret; a probe server when the code mentions probe_keys.worker_secret. Only repositories whose writers can all push to trust_writers_of. Entries in this file win over what is found.",
+      "properties": {
+        "org": { "type": "string", "pattern": "^[\\w.-]+$" },
+        "trust_writers_of": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "A repository is onboarded only when everyone who can push to it can push here too." },
+        "cloudflare_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "The secret a deploy workflow reads, normally CLOUDFLARE_API_TOKEN. A repository that already has one made by hand keeps it." },
+        "github_app": { "type": "string", "description": "id of a githubApps entry whose copy_to grows." },
+        "probe_keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "worker_secret"],
+          "properties": {
+            "id": { "type": "string", "description": "id of an mcpProbeKeys entry whose servers grow." },
+            "worker_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "The secret name the server's code reads. The URL is the streamable-http remote in server.json, else https://<custom domain>/mcp." }
+          }
+        }
+      }
+    },
     "mcpProbeKeys": {
       "type": "array",
       "description": "Keys that let GEL probe MCP servers which need one (ADR-0025). Each key only opens the handshake and tools/list. A run makes new keys for every server when a copy_to secret is missing, or with --only <id> --force; never on a schedule.",

@@ -4,7 +4,7 @@ name: Rotate secrets
 
 on:
   schedule:
-    - cron: "23 5 * * *"
+    - cron: "23 */3 * * *" # every three hours, so a repository discovery finds waits at most that long
   # A merged target gets its token at once: a plain run makes only the missing and due tokens, so the others stay as
   # they are. Nobody has to start the workflow by hand after a merge.
   push:

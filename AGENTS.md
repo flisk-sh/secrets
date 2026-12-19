@@ -2,9 +2,26 @@
 
 This repository gives flisk-sh repositories their Cloudflare deploy tokens and replaces them automatically. The code is in `rotator/`. The secret vault described in `docs/adr/0001` to `0020` is **not built**: there is no API, CLI or SDK to call.
 
-## Your repository deploys to Cloudflare and needs a token
+## Nothing to ask for: the rotator finds what your repository needs
 
-Do not ask a person to create a token, and do not paste one anywhere. Open a pull request here instead.
+Do not ask a person for a token or a key, do not paste one anywhere, and usually do not open a pull request here either. Every three hours the rotator reads the public repositories of flisk-sh ([ADR-0026](docs/adr/0026-discover-what-repositories-need.md)):
+
+| Your repository has | It gets |
+| --- | --- |
+| A Wrangler config at its root, and a workflow that reads `secrets.CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_API_TOKEN`, with the permissions the Wrangler config needs (table below), in the GitHub environment the deploy job names |
+| A workflow that reads `secrets.GEL_APP_ID` | `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` of the flisk-gel App |
+| Code that reads `GEL_PROBE_KEY` | A probe key in its Worker, and GEL gets the same one for its URL: the `streamable-http` remote in `server.json`, else `https://<custom domain>/mcp` |
+
+To have it now instead of within three hours: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main`. Then run your deploy: only a green deploy proves the permissions are enough.
+
+It does this only when all of these hold. If one does not, use the pull request below.
+
+- The repository is public, not a fork, and not archived.
+- Everyone who can push to it can also push to flisk-sh/gel. A member who creates a repository cannot get secrets with it.
+- For the deploy token: the repository has no `CLOUDFLARE_API_TOKEN` made by hand. Delete that one to hand it over.
+- The Wrangler config shows everything the deploy needs. A deploy that also does other things needs a target with more permissions.
+
+## When discovery is not enough: add a target by pull request
 
 1. Add a target to [`rotator/targets.json`](rotator/targets.json). Its fields are described in [`rotator/targets.schema.json`](rotator/targets.schema.json).
 
@@ -23,7 +40,7 @@ Do not ask a person to create a token, and do not paste one anywhere. Open a pul
 2. Run `node --test rotator/*.test.mjs` (Node 22+, no install, no credentials). It checks `targets.json`.
 3. Open the pull request. Say which GitHub environment the repository uses, and that it exists.
 4. Ask a maintainer to merge. The rotator writes secrets as the `flisk-rotator` GitHub App, installed on all repositories, so no token needs changing ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)). Until that App exists, the maintainer also adds the repository to the hand-made `ROTATOR_GITHUB_TOKEN`.
-5. The merge runs the rotator by itself: `rotate.yml` runs on every push to main that changes `targets.json`, runs each entry the merge added or changed with `--force`, then makes anything else missing or due. Your repository has its secret a minute later. Nothing to start by hand.
+5. The merge runs the rotator by itself: `rotate.yml` runs on every push to main that changes `targets.json`, runs each entry the merge added or changed with `--force`, then makes anything else missing or due. Your repository has its secret a minute later. Nothing to start by hand. A target here wins over what discovery would find for the same repository; `"enabled": false` keeps a repository out.
 6. Run your deploy. Only a green deploy proves the permissions are enough.
 
 ### Which permissions
@@ -71,8 +88,8 @@ jobs:
 
 Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write; actions and metadata read; installed on all repositories. It has no `administration` permission, and none will be added.
 
-1. Add your repository to `copy_to` of the `gel-app` entry under `githubApps` in [`rotator/targets.json`](rotator/targets.json), by pull request. Say why it needs to write to other repositories.
-2. The merge copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to your repository as Actions secrets at once.
+1. Read `secrets.GEL_APP_ID` and `secrets.GEL_APP_PRIVATE_KEY` in your workflow. Discovery then copies both to your repository as Actions secrets, under the rules above, within three hours. A repository it does not trust goes into `copy_to` of `gel-app` in [`rotator/targets.json`](rotator/targets.json), by pull request; say why it needs to write to other repositories. That merge copies them at once.
+2. Nothing to start by hand.
 3. In your workflow, mint a token for each job. It lasts an hour; narrow it to the repositories the job writes to:
 
    ```yaml
@@ -93,7 +110,7 @@ Never print the key or a minted token, and never copy them to another place. To 
 
 ### Your MCP server needs a key, and GEL must probe it
 
-Do not paste a key into GEL. Add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json), with its `/mcp` URL, Worker name and Worker secret name ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. The merge does the rest: it makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
+Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and deploy it. Discovery adds your server, and the next run makes new keys for every server because one Worker lacks its key ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). If discovery cannot find your URL, add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json) by pull request, with its `/mcp` URL, Worker name and Worker secret name; the merge does the rest. The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. The run makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
 
 ## What you can rely on
 

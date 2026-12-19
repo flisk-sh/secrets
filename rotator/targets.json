@@ -142,6 +142,13 @@
       "workers": ["readme-score", "gardener", "readme-diagram"]
     }
   ],
+  "discover": {
+    "org": "flisk-sh",
+    "trust_writers_of": "flisk-sh/gel",
+    "cloudflare_secret": "CLOUDFLARE_API_TOKEN",
+    "github_app": "gel-app",
+    "probe_keys": { "id": "gel-probe-keys", "worker_secret": "GEL_PROBE_KEY" }
+  },
   "mcpProbeKeys": [
     {
       "id": "gel-probe-keys",
