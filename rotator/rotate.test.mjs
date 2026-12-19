@@ -256,7 +256,7 @@ const { privateKey: APP_KEY } = generateKeyPairSync("rsa", { modulusLength: 2048
 const GEL = { id: "gel-app", kind: "github-app", enabled: true, app_id_secret: "GEL_ID", key_secret: "GEL_KEY", copy_to: [], must_reach: "org:o", permissions: { contents: "write", metadata: "read" } };
 
 /** api.github.com for the deploy: a dispatch starts the runs `runs(state)` returns, which finish as the clock moves. */
-function deployGithub({ runs = () => [{ status: "completed", conclusion: "success", html_url: "https://github.com/o/site/actions/runs/1" }], startsAfterMs = 0 } = {}) {
+function deployGithub({ runs = () => [{ id: 1, status: "completed", conclusion: "success", html_url: "https://github.com/o/site/actions/runs/1" }], jobs = () => [{ name: "deploy", conclusion: "success" }], startsAfterMs = 0 } = {}) {
   const gh = { dispatches: [], minted: [], revoked: [], dispatchedAt: null, scope: null };
   const reply = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
   gh.fetch = (clock) => async (url, { method, body }) => {
@@ -272,6 +272,8 @@ function deployGithub({ runs = () => [{ status: "completed", conclusion: "succes
       gh.dispatchedAt = clock();
       return reply(null, 204);
     }
+    const jobsOf = pathname.match(/^\/repos\/o\/site\/actions\/runs\/(\d+)\/jobs$/);
+    if (jobsOf) return reply({ jobs: jobs(Number(jobsOf[1])) });
     if (pathname === "/repos/o/site/actions/runs") {
       assert.equal(searchParams.get("event"), "repository_dispatch");
       assert.match(searchParams.get("created"), /^>=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -317,7 +319,7 @@ test("a failing deploy makes the run red, and names the run", async () => {
 });
 
 test("the rotator waits while the deploy runs, then judges it", async () => {
-  const w = deployWorld({ startsAfterMs: 30_000, runs: (age) => [{ status: age < 5 * 60_000 ? "in_progress" : "completed", conclusion: age < 5 * 60_000 ? null : "success", html_url: "u" }] });
+  const w = deployWorld({ startsAfterMs: 30_000, runs: (age) => [{ id: 1, status: age < 5 * 60_000 ? "in_progress" : "completed", conclusion: age < 5 * 60_000 ? null : "success", html_url: "u" }] });
   await w.run();
   assert.ok(w.state.logs.some((l) => l.includes("passed with the new CF")));
 });
@@ -344,4 +346,17 @@ test("no deploy starts when nothing was replaced, on a plan, or before the GEL A
   const bare = world();
   await bare.run();
   assert.ok(bare.state.logs.some((l) => l.includes("gel-app is not set, so no deploy was started")));
+});
+
+test("a green run whose deploy job was skipped makes the run red: it proved nothing", async () => {
+  const w = deployWorld({ jobs: () => [{ name: "lint", conclusion: "success" }, { name: "deploy-website", conclusion: "skipped" }] });
+  await assert.rejects(w.run(), /site deploy/);
+  assert.ok(w.state.logs.some((l) => l.includes("skipped its deploy job")));
+});
+
+test("a run with no job named deploy counts when its jobs passed and none was skipped", async () => {
+  const passed = deployWorld({ jobs: () => [{ name: "ship", conclusion: "success" }] });
+  await passed.run();
+  const skipped = deployWorld({ jobs: () => [{ name: "test", conclusion: "success" }, { name: "ship", conclusion: "skipped" }] });
+  await assert.rejects(skipped.run(), /site deploy/);
 });
