@@ -281,7 +281,8 @@
       "workers": [
         "readme-score",
         "gardener",
-        "readme-diagram"
+        "readme-diagram",
+        "flisk-ship"
       ]
     }
   ],
