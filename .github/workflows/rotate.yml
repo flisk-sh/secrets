@@ -4,7 +4,7 @@ name: Rotate secrets
 
 on:
   schedule:
-    - cron: "23 5 * * *"
+    - cron: "23 */3 * * *" # every three hours, so a repository discovery finds waits at most that long
   workflow_dispatch:
     inputs:
       only:

@@ -19,6 +19,7 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { discover } from "./discover.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
 const HOUR = 3_600_000;
@@ -27,7 +28,8 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover"];
+const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
 const PROBE_COPY_KEYS = ["repo", "secret"];
@@ -109,6 +111,18 @@ export function validateConfig(config) {
       unknown(c, PROBE_COPY_KEYS, `a copy_to of "${p.id}"`);
       if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo ?? "")) problems.push(`"${p.id}" needs each copy_to repo as owner/name`);
       if (!/^[A-Z][A-Z0-9_]*$/.test(c.secret ?? "")) problems.push(`"${p.id}" needs each copy_to secret in CAPITALS`);
+    }
+  }
+  if (config.discover) {
+    const d = config.discover;
+    unknown(d, DISCOVER_KEYS, "discover");
+    if (!/^[\w.-]+$/.test(d.org ?? "")) problems.push("discover needs org");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(d.trust_writers_of ?? "")) problems.push("discover needs trust_writers_of as owner/name");
+    if (d.cloudflare_secret !== undefined && !/^[A-Z][A-Z0-9_]*$/.test(d.cloudflare_secret)) problems.push("discover needs cloudflare_secret in CAPITALS");
+    if (d.github_app !== undefined && !config.githubApps?.some((a) => a.id === d.github_app)) problems.push(`discover.github_app "${d.github_app}" is not in githubApps`);
+    if (d.probe_keys !== undefined) {
+      if (!config.mcpProbeKeys?.some((p) => p.id === d.probe_keys.id)) problems.push(`discover.probe_keys.id "${d.probe_keys.id}" is not in mcpProbeKeys`);
+      if (!/^[A-Z][A-Z0-9_]*$/.test(d.probe_keys.worker_secret ?? "")) problems.push("discover.probe_keys needs worker_secret in CAPITALS");
     }
   }
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
@@ -204,8 +218,11 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
-  validateConfig(config);
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
+  validateConfig(given);
+  // Discovery adds to this copy, never to the caller's object or to targets.json.
+  const config = structuredClone(given);
+  let discovered = false;
   const zoneCache = new Map();
   let account = accountId;
   let groups;
@@ -391,6 +408,32 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
     }
   }
 
+  /** Servers found by discovery whose Worker does not have the key secret yet. Listed servers are trusted to have it. */
+  async function serversWithoutKey(entry) {
+    const fresh = entry.servers.filter((s) => s.discovered);
+    if (!fresh.length) return [];
+    const id = await accountOf();
+    const temporary = await createToken({ id: entry.id, permissions: ["Workers Scripts Write"] }, HOUR);
+    try {
+      await verify(temporary.value);
+      const out = [];
+      for (const server of fresh) {
+        try {
+          const { result } = await cf(`/accounts/${id}/workers/scripts/${server.worker}/secrets`, { as: temporary.value });
+          if (!result.some((s) => s.name === server.worker_secret)) out.push(server.url);
+        } catch (error) {
+          if (!/ answered 404/.test(error.message)) throw error;
+          // The code asks for a key, but its Worker is not deployed yet: leave it out until it is.
+          entry.servers.splice(entry.servers.indexOf(server), 1);
+          log(`${entry.id}: ${server.url} left out: the Worker ${server.worker} is not deployed yet`);
+        }
+      }
+      return out;
+    } finally {
+      await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`${entry.id}: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+    }
+  }
+
   /** One call to api.github.com. Throws with the status, never with the token. */
   async function github(path, { method = "GET", as } = {}) {
     const response = await githubFetch(`https://api.github.com${path}`, {
@@ -483,11 +526,26 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
 
     /** One broken target never stops the others; every failure is reported at the end. */
     async run({ only, force = false, dryRun = false } = {}) {
+      const failed = [];
+      if (config.discover && !discovered) {
+        discovered = true;
+        try {
+          const zoneNames = [];
+          for (let page = 1; ; page++) {
+            const { result } = await cf(`/zones?per_page=50&page=${page}`);
+            zoneNames.push(...result.map((z) => z.name));
+            if (result.length < 50) break;
+          }
+          await discover({ config, runGh, zoneNames, log, home: process.env.GITHUB_REPOSITORY || "flisk-sh/secrets" });
+        } catch (error) {
+          failed.push("discover");
+          log(`discover: FAILED, ${error.message}`);
+        }
+      }
       const targets = select(only);
       const picked = (config.githubTokens ?? []).filter((g) => !only || g.id === only);
       const id = await accountOf();
       const tokens = targets.length ? await listTokens() : [];
-      const failed = [];
       for (const target of targets) {
         if (!target.enabled) {
           log(`${target.id}: off`);
@@ -495,6 +553,12 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
         }
         try {
           const { reason, stale, age } = await decide(target, tokens, force);
+          // A repository found by discovery that already has a secret made by hand keeps it: replacing it with a token
+          // derived from its Wrangler config could break a deploy that needs more. Delete that secret to hand it over.
+          if (target.discovered && reason === "no token from this tool exists yet") {
+            log(`${target.id}: ${target.repo} keeps its own ${target.secret}; delete it there to let the rotator make one`);
+            continue;
+          }
           if (reason) {
             if (!dryRun) await replace(target);
             log(`${target.id}: ${dryRun ? "would replace" : "replaced"} ${target.secret} in ${target.repo} (${reason})`);
@@ -559,7 +623,14 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
         try {
           const missing = [];
           for (const target of entry.copy_to) if (!(await hasSecret(target.repo, target.secret))) missing.push(`${target.secret} in ${target.repo}`);
-          const reason = missing.length ? `missing: ${missing.join(", ")}` : only === entry.id && force ? "--force" : "";
+          const unkeyed = await serversWithoutKey(entry);
+          const reason = missing.length
+            ? `missing: ${missing.join(", ")}`
+            : unkeyed.length
+              ? `new server: ${unkeyed.join(", ")}`
+              : only === entry.id && force
+                ? "--force"
+                : "";
           if (!reason) {
             log(`${entry.id}: ok, ${entry.copy_to.length} copies exist, ${entry.servers.length} servers`);
             continue;
@@ -574,7 +645,7 @@ export function createRotator({ config, cf, runGh = gh, accountId, githubTokens 
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }
