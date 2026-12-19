@@ -338,5 +338,16 @@
       },
       "days": 7
     }
+  ],
+  "openPaths": [
+    {
+      "id": "mcp-open",
+      "zones": [
+        "flisk.si"
+      ],
+      "paths": [
+        "/mcp"
+      ]
+    }
   ]
 }

@@ -376,6 +376,40 @@
           }
         }
       }
+    },
+    "openPaths": {
+      "type": "array",
+      "description": "Paths no zone firewall custom rule may block or challenge. Each rotate run turns such a rule off with a one-hour token; a rule whose description has [keep] is left (rotator/open-paths.mjs, ADR-0029).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "zones",
+          "paths"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "zones": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          }
+        }
+      }
     }
   }
 }

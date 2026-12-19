@@ -20,6 +20,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { discover } from "./discover.mjs";
+import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
 const HOUR = 3_600_000;
@@ -35,7 +36,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire", "openPaths"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -132,6 +133,7 @@ export function validateConfig(config) {
       if (!/^[A-Z][A-Z0-9_]*$/.test(d.probe_keys.worker_secret ?? "")) problems.push("discover.probe_keys needs worker_secret in CAPITALS");
     }
   }
+  if (config.openPaths !== undefined) validateOpenPaths(config.openPaths, problems);
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -735,8 +737,30 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
+      // Zone firewall rules must not stop the paths listed in openPaths before the Worker runs (ADR-0029).
+      const open = (config.openPaths ?? []).filter((e) => !only || e.id === only);
+      for (const entry of open) {
+        try {
+          const id = await accountOf();
+          await enforceOpenPaths(entry, {
+            cf,
+            zone,
+            log,
+            dryRun,
+            mint: async () => {
+              const t = await createToken({ id: entry.id, permissions: ["Zone WAF Write"], zones: entry.zones }, HOUR);
+              await verify(t.value);
+              return t;
+            },
+            drop: (t) => cf(`/accounts/${id}/tokens/${t.id}`, { method: "DELETE" }).catch(() => log(`${entry.id}: could not delete the temporary token ${t.id}; it expires within an hour`)),
+          });
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }

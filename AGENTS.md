@@ -147,3 +147,8 @@ Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and depl
 
 A hand-made secret an App replaced is listed in `retire` in `rotator/targets.json`. The rotate run deletes it once the
 App has worked for `days` days in a row (ADR-0027). Never delete one by hand and never ask a person to.
+
+## Paths the zone firewall must not block
+
+`openPaths` in `rotator/targets.json` lists paths (today `/mcp` on flisk.si) that no Cloudflare custom rule may block
+or challenge. Each rotate run turns such a rule off (ADR-0029). To keep one on purpose, put `[keep]` in its description.
