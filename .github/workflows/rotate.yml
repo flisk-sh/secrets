@@ -93,6 +93,14 @@ jobs:
           [ -z "$ONLY" ] || args+=(--only "$ONLY")
           [ "$FORCE" != "true" ] || args+=(--force)
           node rotator/rotate.mjs run "${args[@]}"
+      # The hand-made tokens the Apps replaced go away by themselves once the App has worked for 7 days in a row
+      # (the retire list in targets.json, ADR-0027). Only with the App token: a run on the old token never deletes it.
+      - name: Retire replaced secrets
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RUNS_TOKEN: ${{ github.token }}
+        run: node rotator/retire.mjs
       # GitHub turns off schedules in a public repository after 60 days without activity. Enabling it again is meant to
       # reset that; if it ever stops anyway, the tokens still last 30 days past their due date.
       - name: Keep the schedule on

@@ -28,7 +28,7 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
