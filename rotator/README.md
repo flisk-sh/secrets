@@ -86,6 +86,10 @@ After that, the daily run:
 
 The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has to be granted per repository.
 
+## Probe keys for MCP servers (`mcpProbeKeys`)
+
+GEL probes MCP servers that need a key ([ADR-0025](../docs/adr/0025-mcp-probe-keys.md)). For each entry, when a `copy_to` secret is missing, or with `--only <id> --force`, the run makes a new `gelp_` key for every server, sets it as the server's Worker secret, then writes the JSON map `{url: key}` to every `copy_to` secret. Otherwise it only checks that the copies exist. It never replaces keys on a schedule.
+
 ## Commands
 
 ```bash

@@ -42,6 +42,7 @@ The vault itself is 20 proposed Architecture Decision Records and no code. Every
 | [0022](docs/adr/0022-how-other-repositories-get-a-token.md) | How other repositories get a token | Proposed | Add a target by pull request; `AGENTS.md` is the one page to read. |
 | [0023](docs/adr/0023-github-token-for-workers.md) | GitHub token for Workers | Proposed | A person makes one read-only token a year; the rotator checks it daily and copies it to Workers. |
 | [0024](docs/adr/0024-github-app-for-gel-writes.md) | GitHub App for GEL writes | Proposed | GEL writes with the GitHub App `flisk-gel`, and the rotator with `flisk-rotator`, instead of personal tokens; both are checked daily. |
+| [0025](docs/adr/0025-mcp-probe-keys.md) | MCP probe keys | Proposed | One key per keyed MCP server, set in its Worker and copied to GEL as one map; made when missing, never rotated on a schedule. |
 
 ## License
 

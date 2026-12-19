@@ -104,6 +104,14 @@
       "zones": ["flisk.si"]
     },
     {
+      "id": "analytics",
+      "enabled": true,
+      "repo": "flisk-sh/analytics",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
+      "zones": ["flisk.si", "flisk.sh"]
+    },
+    {
       "id": "code-site",
       "enabled": true,
       "repo": "flisk-sh/code",
@@ -141,6 +149,13 @@
       "from": "PUBLIC_GITHUB_TOKEN",
       "secret": "GITHUB_TOKEN",
       "workers": ["readme-score", "gardener", "readme-diagram"]
+    }
+  ],
+  "mcpProbeKeys": [
+    {
+      "id": "gel-probe-keys",
+      "servers": [{ "url": "https://analytics.flisk.si/mcp", "worker": "analytics", "worker_secret": "GEL_PROBE_KEY" }],
+      "copy_to": [{ "repo": "flisk-sh/gel", "secret": "GEL_MCP_KEYS" }]
     }
   ]
 }
