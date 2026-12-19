@@ -12,7 +12,7 @@ Do not ask a person for a token or a key, do not paste one anywhere, and usually
 | A workflow that reads `secrets.GEL_APP_ID` | `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` of the flisk-gel App |
 | Code that reads `GEL_PROBE_KEY` | A probe key in its Worker, and GEL gets the same one for its URL: the `streamable-http` remote in `server.json`, else `https://<custom domain>/mcp` |
 
-To have it now instead of within three hours: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main`. Then run your deploy: only a green deploy proves the permissions are enough.
+It arrives within three hours. The rotator then starts your deploy and waits for it: only a green deploy proves the permissions are enough, and a red one turns the rotation red ([ADR-0027](docs/adr/0027-a-new-token-starts-its-deploy.md)). Your deploy workflow must run on `repository_dispatch` with type `deploy-token-rotated` (example below).
 
 It does this only when all of these hold. If one does not, use the pull request below.
 
@@ -41,7 +41,7 @@ It does this only when all of these hold. If one does not, use the pull request 
 3. Open the pull request. Say which GitHub environment the repository uses, and that it exists.
 4. Ask a maintainer to merge. The rotator writes secrets as the `flisk-rotator` GitHub App, installed on all repositories, so no token needs changing ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)). Until that App exists, the maintainer also adds the repository to the hand-made `ROTATOR_GITHUB_TOKEN`.
 5. The merge runs the rotator by itself: `rotate.yml` runs on every push to main that changes `targets.json`, runs each entry the merge added or changed with `--force`, then makes anything else missing or due. Your repository has its secret a minute later. Nothing to start by hand. A target here wins over what discovery would find for the same repository; `"enabled": false` keeps a repository out.
-6. Run your deploy. Only a green deploy proves the permissions are enough.
+6. Nothing to run: after the new token is stored, the rotator starts your deploy with `repository_dispatch` `deploy-token-rotated` and waits up to 20 minutes for it. A red or unfinished deploy turns the rotation run red. A workflow without the event gets a warning, and your next push is the only proof.
 
 ### Which permissions
 
@@ -66,6 +66,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # The rotator starts this after it stores a new token, and goes red if it fails (ADR-0027). Always deploy on it.
+  repository_dispatch:
+    types: [deploy-token-rotated]
 
 jobs:
   deploy:
