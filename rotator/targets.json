@@ -10,40 +10,78 @@
       "repo": "flisk-sh/flisk-cli",
       "environment": "build-flisk-si",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si", "flisk.sh"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si",
+        "flisk.sh"
+      ]
     },
     {
       "id": "flisk-inference",
       "enabled": true,
       "repo": "flisk-sh/flisk-inference",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "readme-diagram",
       "enabled": true,
       "repo": "flisk-sh/readme-diagram",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "chat",
       "enabled": true,
       "repo": "flisk-sh/chat",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "studio",
       "enabled": true,
       "repo": "flisk-sh/studio",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "founder",
@@ -51,8 +89,15 @@
       "repo": "flisk-sh/founder",
       "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "ranker",
@@ -60,56 +105,107 @@
       "repo": "flisk-sh/ranker",
       "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "real-package",
       "enabled": true,
       "repo": "flisk-sh/real-package",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "pin-check",
       "enabled": true,
       "repo": "flisk-sh/pin-check",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "link-preview",
       "enabled": true,
       "repo": "flisk-sh/link-preview",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "mail-score",
       "enabled": true,
       "repo": "flisk-sh/mail-score",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "eol-check",
       "enabled": true,
       "repo": "flisk-sh/eol-check",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     },
     {
       "id": "analytics",
       "enabled": true,
       "repo": "flisk-sh/analytics",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "D1 Write", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si", "flisk.sh"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si",
+        "flisk.sh"
+      ]
     },
     {
       "id": "code-site",
@@ -117,8 +213,15 @@
       "repo": "flisk-sh/code",
       "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
-      "permissions": ["Workers Scripts Write", "Account Settings Read", "Workers Routes Write", "Zone Read"],
-      "zones": ["flisk.si"]
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     }
   ],
   "githubApps": [
@@ -128,9 +231,23 @@
       "enabled": true,
       "app_id_secret": "GEL_APP_ID",
       "key_secret": "GEL_APP_PRIVATE_KEY",
-      "copy_to": ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check"],
+      "copy_to": [
+        "flisk-sh/gel",
+        "flisk-sh/real-package",
+        "flisk-sh/pin-check",
+        "flisk-sh/link-preview",
+        "flisk-sh/mail-score",
+        "flisk-sh/eol-check"
+      ],
       "must_reach": "org:flisk-sh",
-      "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "checks": "write", "actions": "read", "metadata": "read" }
+      "permissions": {
+        "contents": "write",
+        "pull_requests": "write",
+        "workflows": "write",
+        "checks": "write",
+        "actions": "read",
+        "metadata": "read"
+      }
     },
     {
       "id": "rotator-app",
@@ -140,7 +257,11 @@
       "key_secret": "ROTATOR_APP_PRIVATE_KEY",
       "copy_to": [],
       "must_reach": "org:flisk-sh",
-      "permissions": { "secrets": "write", "environments": "write", "metadata": "read" }
+      "permissions": {
+        "secrets": "write",
+        "environments": "write",
+        "metadata": "read"
+      }
     }
   ],
   "githubTokens": [
@@ -148,7 +269,11 @@
       "id": "public-github-token",
       "from": "PUBLIC_GITHUB_TOKEN",
       "secret": "GITHUB_TOKEN",
-      "workers": ["readme-score", "gardener", "readme-diagram"]
+      "workers": [
+        "readme-score",
+        "gardener",
+        "readme-diagram"
+      ]
     }
   ],
   "discover": {
@@ -156,13 +281,52 @@
     "trust_writers_of": "flisk-sh/gel",
     "cloudflare_secret": "CLOUDFLARE_API_TOKEN",
     "github_app": "gel-app",
-    "probe_keys": { "id": "gel-probe-keys", "worker_secret": "GEL_PROBE_KEY" }
+    "probe_keys": {
+      "id": "gel-probe-keys",
+      "worker_secret": "GEL_PROBE_KEY"
+    }
   },
   "mcpProbeKeys": [
     {
       "id": "gel-probe-keys",
-      "servers": [{ "url": "https://analytics.flisk.si/mcp", "worker": "analytics", "worker_secret": "GEL_PROBE_KEY" }],
-      "copy_to": [{ "repo": "flisk-sh/gel", "secret": "GEL_MCP_KEYS" }]
+      "servers": [
+        {
+          "url": "https://analytics.flisk.si/mcp",
+          "worker": "analytics",
+          "worker_secret": "GEL_PROBE_KEY"
+        }
+      ],
+      "copy_to": [
+        {
+          "repo": "flisk-sh/gel",
+          "secret": "GEL_MCP_KEYS"
+        }
+      ]
+    }
+  ],
+  "retire": [
+    {
+      "id": "rotator-github-token",
+      "secret": "ROTATOR_GITHUB_TOKEN",
+      "repo": "flisk-sh/secrets",
+      "environment": "rotation",
+      "replaced_by": {
+        "secret": "ROTATOR_APP_ID",
+        "repo": "flisk-sh/secrets",
+        "environment": "rotation"
+      },
+      "days": 7
+    },
+    {
+      "id": "gel-autofix-token",
+      "secret": "GEL_AUTOFIX_GITHUB_TOKEN",
+      "repo": "flisk-sh/gel",
+      "replaced_by": {
+        "secret": "GEL_APP_ID",
+        "repo": "flisk-sh/secrets",
+        "environment": "rotation"
+      },
+      "days": 7
     }
   ]
 }

@@ -139,3 +139,8 @@ Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and depl
 
 - Tests: `node --test rotator/*.test.mjs`. Also run `shellcheck rotator/*.sh` when you change a script.
 - Decisions: [`docs/adr/`](docs/adr). Why repositories ask by pull request: [ADR-0022](docs/adr/0022-how-other-repositories-get-a-token.md).
+
+## Old secrets go by themselves
+
+A hand-made secret an App replaced is listed in `retire` in `rotator/targets.json`. The rotate run deletes it once the
+App has worked for `days` days in a row (ADR-0027). Never delete one by hand and never ask a person to.
