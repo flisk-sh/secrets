@@ -541,6 +541,21 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     return { target, token, since };
   }
 
+  /**
+   * Runs that passed without deploying. A run deployed when a job named like "deploy" passed; with no such job, when a job
+   * passed and none was skipped.
+   */
+  async function runsThatDeployedNothing(d, runs) {
+    const idle = [];
+    for (const run of runs) {
+      const { jobs } = await github(`/repos/${d.target.repo}/actions/runs/${run.id}/jobs?per_page=100`, { as: d.token });
+      const named = jobs.filter((j) => /deploy/i.test(j.name));
+      const deployed = named.length ? named.some((j) => j.conclusion === "success") : jobs.some((j) => j.conclusion === "success") && !jobs.some((j) => j.conclusion === "skipped");
+      if (!deployed) idle.push(run);
+    }
+    return idle;
+  }
+
   /** Waits for every started deploy. Returns the ids whose deploy failed or never finished. */
   async function proveDeploys(started) {
     const failed = [];
@@ -566,9 +581,14 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
             continue;
           }
           const bad = runs.filter((r) => !["success", "neutral"].includes(r.conclusion));
+          const idle = bad.length ? [] : await runsThatDeployedNothing(d, runs);
           if (bad.length) {
             failed.push(`${id} deploy`);
             log(`${id}: FAILED, the deploy with the new ${d.target.secret} did not pass: ${bad.map((r) => r.html_url).join(", ")}`);
+          } else if (idle.length === runs.length) {
+            // A green run whose deploy job was skipped proves nothing: the workflow's conditions do not accept the event.
+            failed.push(`${id} deploy`);
+            log(`${id}: FAILED, the run on ${DEPLOY_EVENT} skipped its deploy job, so nothing proved the new ${d.target.secret}: ${idle.map((r) => r.html_url).join(", ")}. GEL's Ensure deploy event job rewrites the conditions`);
           } else {
             log(`${id}: the deploy of ${d.target.repo} passed with the new ${d.target.secret}: ${runs.map((r) => r.html_url).join(", ")}`);
           }
