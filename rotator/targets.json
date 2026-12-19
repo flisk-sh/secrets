@@ -208,6 +208,15 @@
       ]
     },
     {
+      "id": "gel-worker-usage",
+      "enabled": true,
+      "repo": "flisk-sh/gel",
+      "secret": "CLOUDFLARE_ANALYTICS_TOKEN",
+      "permissions": [
+        "Account Analytics Read"
+      ]
+    },
+    {
       "id": "code-site",
       "enabled": true,
       "repo": "flisk-sh/code",
