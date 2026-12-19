@@ -12,7 +12,7 @@ Do not ask a person for a token or a key, do not paste one anywhere, and usually
 | A workflow that reads `secrets.GEL_APP_ID` | `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` of the flisk-gel App |
 | Code that reads `GEL_PROBE_KEY` | A probe key in its Worker, and GEL gets the same one for its URL: the `streamable-http` remote in `server.json`, else `https://<custom domain>/mcp` |
 
-It arrives within three hours. The rotator then starts your deploy and waits for it: only a green deploy proves the permissions are enough, and a red one turns the rotation red ([ADR-0027](docs/adr/0027-a-new-token-starts-its-deploy.md)). Your deploy workflow must run on `repository_dispatch` with type `deploy-token-rotated` (example below).
+It arrives within three hours. The rotator then starts your deploy and waits for it: only a green deploy proves the permissions are enough, and a red one turns the rotation red ([ADR-0028](docs/adr/0028-a-new-token-starts-its-deploy.md)). Your deploy workflow must run on `repository_dispatch` with type `deploy-token-rotated` (example below).
 
 It does this only when all of these hold. If one does not, use the pull request below.
 
@@ -66,7 +66,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # The rotator starts this after it stores a new token, and goes red if it fails (ADR-0027). Always deploy on it.
+  # The rotator starts this after it stores a new token, and goes red if it fails (ADR-0028). Always deploy on it.
   repository_dispatch:
     types: [deploy-token-rotated]
 
@@ -142,3 +142,8 @@ Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and depl
 
 - Tests: `node --test rotator/*.test.mjs`. Also run `shellcheck rotator/*.sh` when you change a script.
 - Decisions: [`docs/adr/`](docs/adr). Why repositories ask by pull request: [ADR-0022](docs/adr/0022-how-other-repositories-get-a-token.md).
+
+## Old secrets go by themselves
+
+A hand-made secret an App replaced is listed in `retire` in `rotator/targets.json`. The rotate run deletes it once the
+App has worked for `days` days in a row (ADR-0027). Never delete one by hand and never ask a person to.

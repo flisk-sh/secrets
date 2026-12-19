@@ -28,14 +28,14 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
-// ADR-0027: the event a deploy workflow listens for, and how long the rotator waits for it.
+// ADR-0028: the event a deploy workflow listens for, and how long the rotator waits for it.
 export const DEPLOY_EVENT = "deploy-token-rotated";
 const DEPLOY_APP = "gel-app";
 const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -513,7 +513,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
   }
 
   /**
-   * ADR-0027: a new deploy token is proved by the deploy it is for, not by a person. The rotator sends the repository a
+   * ADR-0028: a new deploy token is proved by the deploy it is for, not by a person. The rotator sends the repository a
    * repository_dispatch event as the GEL App (contents write is all GitHub asks for it), then waits for the runs it
    * started. A failed run makes this run red; a repository with no workflow on the event gets a warning, and its next
    * push proves the token instead.

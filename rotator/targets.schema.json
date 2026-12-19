@@ -5,26 +5,85 @@
   "description": "Which repository gets which Cloudflare API token. How to add one: AGENTS.md in this repository.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens"],
+  "required": [
+    "rotateAfterDays",
+    "expiresAfterDays",
+    "graceHours",
+    "targets",
+    "githubTokens"
+  ],
   "properties": {
-    "$schema": { "type": "string" },
-    "rotateAfterDays": { "type": "number", "exclusiveMinimum": 0, "description": "Age at which a token is replaced. Must be below expiresAfterDays." },
-    "expiresAfterDays": { "type": "number", "exclusiveMinimum": 0, "description": "Lifetime Cloudflare gives each token." },
-    "graceHours": { "type": "number", "exclusiveMinimum": 0, "description": "How long the old token keeps working after a replacement." },
+    "$schema": {
+      "type": "string"
+    },
+    "rotateAfterDays": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Age at which a token is replaced. Must be below expiresAfterDays."
+    },
+    "expiresAfterDays": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Lifetime Cloudflare gives each token."
+    },
+    "graceHours": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "How long the old token keeps working after a replacement."
+    },
     "targets": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "enabled", "repo", "secret", "permissions"],
+        "required": [
+          "id",
+          "enabled",
+          "repo",
+          "secret",
+          "permissions"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique and permanent. It is part of the token's name in Cloudflare; a new id makes a new token and leaves the old one until it expires." },
-          "enabled": { "type": "boolean", "description": "false: listed, but no token is made or replaced." },
-          "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "owner/name. Public repositories only, because this file is public." },
-          "environment": { "type": "string", "minLength": 1, "description": "GitHub environment that holds the secret. It must exist, and the deploy job must name it. Leave out for a repository secret." },
-          "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the GitHub Actions secret, normally CLOUDFLARE_API_TOKEN." },
-          "permissions": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Cloudflare permission names, such as \"Workers Scripts Write\"." },
-          "zones": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Domains the zone permissions apply to. Required when a permission is a zone permission." }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Unique and permanent. It is part of the token's name in Cloudflare; a new id makes a new token and leaves the old one until it expires."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "false: listed, but no token is made or replaced."
+          },
+          "repo": {
+            "type": "string",
+            "pattern": "^[\\w.-]+/[\\w.-]+$",
+            "description": "owner/name. Public repositories only, because this file is public."
+          },
+          "environment": {
+            "type": "string",
+            "minLength": 1,
+            "description": "GitHub environment that holds the secret. It must exist, and the deploy job must name it. Leave out for a repository secret."
+          },
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the GitHub Actions secret, normally CLOUDFLARE_API_TOKEN."
+          },
+          "permissions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Cloudflare permission names, such as \"Workers Scripts Write\"."
+          },
+          "zones": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Domains the zone permissions apply to. Required when a permission is a zone permission."
+          }
         }
       }
     },
@@ -34,20 +93,68 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "kind", "enabled", "app_id_secret", "key_secret", "copy_to", "must_reach", "permissions"],
+        "required": [
+          "id",
+          "kind",
+          "enabled",
+          "app_id_secret",
+          "key_secret",
+          "copy_to",
+          "must_reach",
+          "permissions"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
-          "kind": { "const": "github-app", "description": "The only kind of this list." },
-          "enabled": { "type": "boolean", "description": "false: listed, but not checked or copied. While its two secrets are not set, the daily run only says so." },
-          "app_id_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App ID." },
-          "key_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App's private key." },
-          "copy_to": { "type": "array", "items": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" }, "description": "owner/name of the repositories that mint tokens with the App. Public repositories only. Empty when only this repository uses it." },
-          "must_reach": { "type": "string", "pattern": "^org:[\\w.-]+$", "description": "org:<name>. The run is red unless the App is installed on every repository of that organization that is not archived." },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Unique, also among the targets. Used with --only."
+          },
+          "kind": {
+            "const": "github-app",
+            "description": "The only kind of this list."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "false: listed, but not checked or copied. While its two secrets are not set, the daily run only says so."
+          },
+          "app_id_secret": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App ID."
+          },
+          "key_secret": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the secret, in the rotation environment and in each copy_to repository, that holds the App's private key."
+          },
+          "copy_to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[\\w.-]+/[\\w.-]+$"
+            },
+            "description": "owner/name of the repositories that mint tokens with the App. Public repositories only. Empty when only this repository uses it."
+          },
+          "must_reach": {
+            "type": "string",
+            "pattern": "^org:[\\w.-]+$",
+            "description": "org:<name>. The run is red unless the App is installed on every repository of that organization that is not archived."
+          },
           "permissions": {
             "type": "object",
             "minProperties": 1,
-            "propertyNames": { "pattern": "^[a-z_]+$", "not": { "const": "administration" } },
-            "additionalProperties": { "enum": ["read", "write"] },
+            "propertyNames": {
+              "pattern": "^[a-z_]+$",
+              "not": {
+                "const": "administration"
+              }
+            },
+            "additionalProperties": {
+              "enum": [
+                "read",
+                "write"
+              ]
+            },
             "description": "The least the installation must have, as GitHub names them (contents, pull_requests, workflows, checks, metadata). administration is refused."
           }
         }
@@ -56,20 +163,47 @@
     "discover": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["org", "trust_writers_of"],
+      "required": [
+        "org",
+        "trust_writers_of"
+      ],
       "description": "Every run reads the public repositories of org and adds, in memory, what they need (ADR-0026): a deploy target when a workflow reads cloudflare_secret and the repository has a Wrangler config; github_app's secrets when a workflow reads its app_id_secret; a probe server when the code mentions probe_keys.worker_secret. Only repositories whose writers can all push to trust_writers_of. Entries in this file win over what is found.",
       "properties": {
-        "org": { "type": "string", "pattern": "^[\\w.-]+$" },
-        "trust_writers_of": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "A repository is onboarded only when everyone who can push to it can push here too." },
-        "cloudflare_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "The secret a deploy workflow reads, normally CLOUDFLARE_API_TOKEN. A repository that already has one made by hand keeps it." },
-        "github_app": { "type": "string", "description": "id of a githubApps entry whose copy_to grows." },
+        "org": {
+          "type": "string",
+          "pattern": "^[\\w.-]+$"
+        },
+        "trust_writers_of": {
+          "type": "string",
+          "pattern": "^[\\w.-]+/[\\w.-]+$",
+          "description": "A repository is onboarded only when everyone who can push to it can push here too."
+        },
+        "cloudflare_secret": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "The secret a deploy workflow reads, normally CLOUDFLARE_API_TOKEN. A repository that already has one made by hand keeps it."
+        },
+        "github_app": {
+          "type": "string",
+          "description": "id of a githubApps entry whose copy_to grows."
+        },
         "probe_keys": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["id", "worker_secret"],
+          "required": [
+            "id",
+            "worker_secret"
+          ],
           "properties": {
-            "id": { "type": "string", "description": "id of an mcpProbeKeys entry whose servers grow." },
-            "worker_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "The secret name the server's code reads. The URL is the streamable-http remote in server.json, else https://<custom domain>/mcp." }
+            "id": {
+              "type": "string",
+              "description": "id of an mcpProbeKeys entry whose servers grow."
+            },
+            "worker_secret": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "description": "The secret name the server's code reads. The URL is the streamable-http remote in server.json, else https://<custom domain>/mcp."
+            }
           }
         }
       }
@@ -80,20 +214,44 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "servers", "copy_to"],
+        "required": [
+          "id",
+          "servers",
+          "copy_to"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Unique, also among the targets. Used with --only."
+          },
           "servers": {
             "type": "array",
             "minItems": 1,
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["url", "worker", "worker_secret"],
+              "required": [
+                "url",
+                "worker",
+                "worker_secret"
+              ],
               "properties": {
-                "url": { "type": "string", "pattern": "^https://[^\\s/]+/\\S*$", "description": "The MCP endpoint, as GEL calls it. The key in the JSON map." },
-                "worker": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Name of the Worker that serves it. It must already be deployed." },
-                "worker_secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the Worker secret that holds the key." }
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://[^\\s/]+/\\S*$",
+                  "description": "The MCP endpoint, as GEL calls it. The key in the JSON map."
+                },
+                "worker": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$",
+                  "description": "Name of the Worker that serves it. It must already be deployed."
+                },
+                "worker_secret": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$",
+                  "description": "Name of the Worker secret that holds the key."
+                }
               }
             }
           },
@@ -103,10 +261,21 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["repo", "secret"],
+              "required": [
+                "repo",
+                "secret"
+              ],
               "properties": {
-                "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$", "description": "owner/name. Public repositories only." },
-                "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Actions secret that gets the JSON map {url: key}." }
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[\\w.-]+/[\\w.-]+$",
+                  "description": "owner/name. Public repositories only."
+                },
+                "secret": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]*$",
+                  "description": "Actions secret that gets the JSON map {url: key}."
+                }
               }
             }
           }
@@ -119,12 +288,92 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "from", "secret", "workers"],
+        "required": [
+          "id",
+          "from",
+          "secret",
+          "workers"
+        ],
         "properties": {
-          "id": { "type": "string", "pattern": "^[a-z0-9-]+$", "description": "Unique, also among the targets. Used with --only." },
-          "from": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret in the rotation environment that holds the token." },
-          "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "description": "Name of the secret in each Worker, normally GITHUB_TOKEN." },
-          "workers": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" }, "description": "Names of the Workers that get it. They must already be deployed." }
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Unique, also among the targets. Used with --only."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the secret in the rotation environment that holds the token."
+          },
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the secret in each Worker, normally GITHUB_TOKEN."
+          },
+          "workers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "description": "Names of the Workers that get it. They must already be deployed."
+          }
+        }
+      }
+    },
+    "retire": {
+      "type": "array",
+      "description": "Hand-made secrets to delete once the App that replaced them has run cleanly for `days` days (rotator/retire.mjs, ADR-0027).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "secret",
+          "repo",
+          "replaced_by",
+          "days"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "secret": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "repo": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "replaced_by": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "secret",
+              "repo"
+            ],
+            "properties": {
+              "secret": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$"
+              },
+              "repo": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     }

@@ -1,4 +1,4 @@
-# ADR-0027: A new deploy token starts the deploy it is for
+# ADR-0028: A new deploy token starts the deploy it is for
 
 - Date: 2026-12-19
 

@@ -250,7 +250,7 @@ test("the schema, the code and the example in AGENTS.md agree", () => {
   assert.deepEqual(Object.keys(real).sort(), Object.keys(schema.properties).sort());
 });
 
-// ADR-0027: a new deploy token starts the deploy it is for, and that deploy decides whether the run is green.
+// ADR-0028: a new deploy token starts the deploy it is for, and that deploy decides whether the run is green.
 const { generateKeyPairSync } = await import("node:crypto");
 const { privateKey: APP_KEY } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const GEL = { id: "gel-app", kind: "github-app", enabled: true, app_id_secret: "GEL_ID", key_secret: "GEL_KEY", copy_to: [], must_reach: "org:o", permissions: { contents: "write", metadata: "read" } };
