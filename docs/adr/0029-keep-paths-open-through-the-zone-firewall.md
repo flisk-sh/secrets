@@ -27,3 +27,14 @@ is left alone, for a deliberate block such as abuse from one network. The parent
 - The citable rule goes off on the first run after this merges, and a rule like it made later goes off within three hours.
 - A rule that should stay needs `[keep]` in its description; without it, the rotator turns it off again.
 - Rate-limiting rules and managed rules (other phases) are not touched.
+
+## Amendment (2026-12-20): exemptions and restore
+
+The first run also turned off two anti-abuse rules that name `/mcp` beside a negation (most likely to exempt it):
+"Challenge bots on tools.flisk.si (botnet flood, 2026-12-04)" and "Challenge fake browsers (HTTP/1.1), file scanners,
+Meta AI crawler (any IP, 2026-12-16)". They keep bots off the free plan's daily request limit. Now:
+
+- a rule whose expression has a negation (`not`, `ne`, `!=`, `!(`) is never turned off, only logged, because without a
+  parser for the rule language an exemption and a target look alike;
+- `restore` lists rules turned off by mistake: each run turns such a rule on again and adds `[keep]` to its
+  description, so it is left alone from then on.
