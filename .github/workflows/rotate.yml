@@ -5,6 +5,11 @@ name: Rotate secrets
 on:
   schedule:
     - cron: "23 */3 * * *" # every three hours, so a repository discovery finds waits at most that long
+  # A merged target gets its token at once: a plain run makes only the missing and due tokens, so the others stay as
+  # they are. Nobody has to start the workflow by hand after a merge.
+  push:
+    branches: [main]
+    paths: [rotator/targets.json]
   workflow_dispatch:
     inputs:
       only:
@@ -35,6 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0 # a push compares targets.json with the commit before it
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -64,9 +70,25 @@ jobs:
           ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           set -euo pipefail
           [ -n "$GH_TOKEN" ] || { echo "::error::Neither the flisk-rotator App nor ROTATOR_GITHUB_TOKEN is set. Run rotator/setup-app.sh once."; exit 1; }
+          if [ -n "$BEFORE" ]; then
+            # A merge to targets.json: every entry it added or changed is run with --force, so new permissions, a new
+            # Worker or a new server take effect now, not when the token is next due. Then a plain run makes whatever
+            # else is missing or due.
+            git show "$BEFORE:rotator/targets.json" > /tmp/before.json 2>/dev/null || echo '{}' > /tmp/before.json
+            changed=$(node rotator/changed-ids.mjs /tmp/before.json rotator/targets.json)
+            failed=0
+            for id in $changed; do
+              echo "::group::$id changed in this merge"
+              node rotator/rotate.mjs run --only "$id" --force || failed=1
+              echo "::endgroup::"
+            done
+            node rotator/rotate.mjs run || failed=1
+            exit "$failed"
+          fi
           args=()
           [ -z "$ONLY" ] || args+=(--only "$ONLY")
           [ "$FORCE" != "true" ] || args+=(--force)

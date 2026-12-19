@@ -40,7 +40,7 @@ It does this only when all of these hold. If one does not, use the pull request 
 2. Run `node --test rotator/*.test.mjs` (Node 22+, no install, no credentials). It checks `targets.json`.
 3. Open the pull request. Say which GitHub environment the repository uses, and that it exists.
 4. Ask a maintainer to merge. The rotator writes secrets as the `flisk-rotator` GitHub App, installed on all repositories, so no token needs changing ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)). Until that App exists, the maintainer also adds the repository to the hand-made `ROTATOR_GITHUB_TOKEN`.
-5. After the merge: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=my-site`. Without it, the next run (every three hours) does the same. A target here wins over what discovery would find for the same repository; `"enabled": false` keeps a repository out.
+5. The merge runs the rotator by itself: `rotate.yml` runs on every push to main that changes `targets.json`, runs each entry the merge added or changed with `--force`, then makes anything else missing or due. Your repository has its secret a minute later. Nothing to start by hand. A target here wins over what discovery would find for the same repository; `"enabled": false` keeps a repository out.
 6. Run your deploy. Only a green deploy proves the permissions are enough.
 
 ### Which permissions
@@ -57,7 +57,7 @@ Use the names from Cloudflare's [permission list](https://developers.cloudflare.
 
 ### Your Worker reads public repositories from GitHub
 
-Do not ask for a token. Add the Worker's name to `workers` under `githubTokens` in `targets.json`, by pull request. After the merge, run the workflow with `-f only=public-github-token`. The Worker then has `GITHUB_TOKEN`: it can read public repositories and nothing else. Keep working without it when GitHub answers 401.
+Do not ask for a token. Add the Worker's name to `workers` under `githubTokens` in `targets.json`, by pull request. The merge copies it at once (rotate.yml runs every entry a merge adds or changes). The Worker then has `GITHUB_TOKEN`: it can read public repositories and nothing else. Keep working without it when GitHub answers 401.
 
 ### The deploy workflow in your repository
 
@@ -88,8 +88,8 @@ jobs:
 
 Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write; actions and metadata read; installed on all repositories. It has no `administration` permission, and none will be added.
 
-1. Read `secrets.GEL_APP_ID` and `secrets.GEL_APP_PRIVATE_KEY` in your workflow. Discovery then copies both to your repository as Actions secrets, under the rules above. A repository it does not trust goes into `copy_to` of `gel-app` in [`rotator/targets.json`](rotator/targets.json), by pull request; say why it needs to write to other repositories.
-2. To have them at once: `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-app`.
+1. Read `secrets.GEL_APP_ID` and `secrets.GEL_APP_PRIVATE_KEY` in your workflow. Discovery then copies both to your repository as Actions secrets, under the rules above, within three hours. A repository it does not trust goes into `copy_to` of `gel-app` in [`rotator/targets.json`](rotator/targets.json), by pull request; say why it needs to write to other repositories. That merge copies them at once.
+2. Nothing to start by hand.
 3. In your workflow, mint a token for each job. It lasts an hour; narrow it to the repositories the job writes to:
 
    ```yaml
@@ -110,7 +110,7 @@ Never print the key or a minted token, and never copy them to another place. To 
 
 ### Your MCP server needs a key, and GEL must probe it
 
-Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and deploy it. Discovery adds your server, and the next run makes new keys for every server because one Worker lacks its key ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). If discovery cannot find your URL, add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json) by pull request, with its `/mcp` URL, Worker name and Worker secret name. The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. After the merge, run `gh workflow run rotate.yml -R flisk-sh/secrets --ref main -f only=gel-probe-keys -f force=true`. It makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
+Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and deploy it. Discovery adds your server, and the next run makes new keys for every server because one Worker lacks its key ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). If discovery cannot find your URL, add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json) by pull request, with its `/mcp` URL, Worker name and Worker secret name; the merge does the rest. The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. The run makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
 
 ## What you can rely on
 
@@ -123,7 +123,7 @@ Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and depl
 | What you see | Cause | Fix |
 | --- | --- | --- |
 | `CLOUDFLARE_API_TOKEN` is empty in the deploy | The target is off or missing, or the job has no `environment:` line | Compare the job with the target in `targets.json` |
-| Cloudflare answers `403` or `Authentication error` in the deploy | A permission or zone is missing from the target | Add it here, merge, then run the workflow with `-f only=<id> -f force=true` |
+| Cloudflare answers `403` or `Authentication error` in the deploy | A permission or zone is missing from the target | Add it here and merge: the merge makes a new token with the new permissions |
 | `<id>: FAILED, gh ...` with `HTTP 403` or `HTTP 404` in the rotate run | The `flisk-rotator` App is not installed on all repositories (or, before it exists, `ROTATOR_GITHUB_TOKEN` cannot reach the repository), or the environment does not exist | A maintainer sets the App's installation to "All repositories", or creates the environment |
 | `Zone <name>: expected one match, found 0` | The zone is misspelled or in another account | Fix `zones` |
 
