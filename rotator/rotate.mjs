@@ -28,6 +28,13 @@ const PREFIX = "rotator/";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
+// ADR-0028: the event a deploy workflow listens for, and how long the rotator waits for it.
+export const DEPLOY_EVENT = "deploy-token-rotated";
+const DEPLOY_APP = "gel-app";
+const DEPLOY_POLL_MS = 20_000;
+const DEPLOY_START_MS = 2 * 60_000;
+const DEPLOY_FINISH_MS = 20 * 60_000;
+
 const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
@@ -435,10 +442,11 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
   }
 
   /** One call to api.github.com. Throws with the status, never with the token. */
-  async function github(path, { method = "GET", as } = {}) {
+  async function github(path, { method = "GET", as, body } = {}) {
     const response = await githubFetch(`https://api.github.com${path}`, {
       method,
       headers: { authorization: `Bearer ${as}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "flisk-sh-rotator" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(30_000),
     });
     if (!response.ok) throw new Error(`GitHub ${method} ${path.split("?")[0]} answered ${response.status}`);
@@ -504,6 +512,78 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     }
   }
 
+  /**
+   * ADR-0028: a new deploy token is proved by the deploy it is for, not by a person. The rotator sends the repository a
+   * repository_dispatch event as the GEL App (contents write is all GitHub asks for it), then waits for the runs it
+   * started. A failed run makes this run red; a repository with no workflow on the event gets a warning, and its next
+   * push proves the token instead.
+   */
+  async function startDeploy(target) {
+    const entry = config.githubApps?.find((a) => a.id === DEPLOY_APP && a.enabled);
+    const [appId, key] = entry ? [githubTokens[entry.app_id_secret], githubTokens[entry.key_secret]] : [];
+    if (!appId || !key) {
+      log(`${target.id}: ${DEPLOY_APP} is not set, so no deploy was started; the next push to ${target.repo} proves the token`);
+      return null;
+    }
+    const [owner, name] = target.repo.split("/");
+    const jwt = await appJwt(appId, key, now);
+    const installation = (await githubAll("/app/installations", jwt)).find((i) => i.account?.login?.toLowerCase() === owner.toLowerCase());
+    if (!installation) throw new Error(`${DEPLOY_APP} is not installed on ${owner}, so no deploy could be started`);
+    const { token } = await github(`/app/installations/${installation.id}/access_tokens`, {
+      method: "POST",
+      as: jwt,
+      body: { repositories: [name], permissions: { contents: "write", actions: "read", metadata: "read" } },
+    });
+    // A second early, so a run GitHub stamps in the same second as the event is not missed.
+    const since = new Date(now() - 1000).toISOString().replace(/\.\d+Z$/, "Z");
+    await github(`/repos/${target.repo}/dispatches`, { method: "POST", as: token, body: { event_type: DEPLOY_EVENT, client_payload: { target: target.id, secret: target.secret } } });
+    log(`${target.id}: started the deploy of ${target.repo} (${DEPLOY_EVENT})`);
+    return { target, token, since };
+  }
+
+  /** Waits for every started deploy. Returns the ids whose deploy failed or never finished. */
+  async function proveDeploys(started) {
+    const failed = [];
+    const pending = new Map(started.map((d) => [d.target.id, { ...d, seen: false }]));
+    const begun = now();
+    while (pending.size) {
+      await wait(DEPLOY_POLL_MS);
+      const waited = now() - begun;
+      for (const [id, d] of pending) {
+        try {
+          const { workflow_runs: runs } = await github(`/repos/${d.target.repo}/actions/runs?event=repository_dispatch&created=${encodeURIComponent(`>=${d.since}`)}&per_page=20`, { as: d.token });
+          if (!runs.length) {
+            if (waited < DEPLOY_START_MS) continue;
+            log(`::warning::${id}: no workflow in ${d.target.repo} runs on repository_dispatch ${DEPLOY_EVENT}, so nothing proved the new token. Add the event to its deploy workflow (flisk-sh/secrets AGENTS.md)`);
+            pending.delete(id);
+            continue;
+          }
+          if (runs.some((r) => r.status !== "completed")) {
+            if (waited < DEPLOY_FINISH_MS) continue;
+            failed.push(`${id} deploy`);
+            log(`${id}: FAILED, the deploy of ${d.target.repo} did not finish within ${DEPLOY_FINISH_MS / 60_000} minutes: ${runs[0].html_url}`);
+            pending.delete(id);
+            continue;
+          }
+          const bad = runs.filter((r) => !["success", "neutral"].includes(r.conclusion));
+          if (bad.length) {
+            failed.push(`${id} deploy`);
+            log(`${id}: FAILED, the deploy with the new ${d.target.secret} did not pass: ${bad.map((r) => r.html_url).join(", ")}`);
+          } else {
+            log(`${id}: the deploy of ${d.target.repo} passed with the new ${d.target.secret}: ${runs.map((r) => r.html_url).join(", ")}`);
+          }
+          pending.delete(id);
+        } catch (error) {
+          failed.push(`${id} deploy`);
+          log(`${id}: FAILED, could not read the deploy of ${d.target.repo}: ${error.message}`);
+          pending.delete(id);
+        }
+      }
+    }
+    for (const d of started) await github("/installation/token", { method: "DELETE", as: d.token }).catch(() => {});
+    return failed;
+  }
+
   function select(only) {
     if (config.githubTokens?.some((g) => g.id === only)) return [];
     const app = config.githubApps?.find((a) => a.id === only);
@@ -546,6 +626,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       const picked = (config.githubTokens ?? []).filter((g) => !only || g.id === only);
       const id = await accountOf();
       const tokens = targets.length ? await listTokens() : [];
+      const deploys = [];
       for (const target of targets) {
         if (!target.enabled) {
           log(`${target.id}: off`);
@@ -562,6 +643,15 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           if (reason) {
             if (!dryRun) await replace(target);
             log(`${target.id}: ${dryRun ? "would replace" : "replaced"} ${target.secret} in ${target.repo} (${reason})`);
+            if (!dryRun) {
+              try {
+                const started = await startDeploy(target);
+                if (started) deploys.push(started);
+              } catch (error) {
+                failed.push(`${target.id} deploy`);
+                log(`${target.id}: FAILED, could not start the deploy of ${target.repo}: ${error.message}`);
+              }
+            }
           } else {
             log(`${target.id}: ok, ${Math.floor(age / DAY)} days old, next in ${Math.ceil(config.rotateAfterDays - age / DAY)} days`);
           }
@@ -645,6 +735,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
+      if (deploys.length) failed.push(...(await proveDeploys(deploys)));
       if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };

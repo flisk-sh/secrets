@@ -38,7 +38,7 @@ The full steps, with examples to copy, are in [AGENTS.md](../AGENTS.md). In shor
 
 1. Add a target to `targets.json`. `environment` is optional; without it the secret is a repository secret.
 2. Give the GitHub token access to that repository.
-3. Merge, then run the workflow with that target's id, and run that repository's deploy to prove the permissions are enough.
+3. Merge. The merge makes the token, then starts that repository's deploy and waits for it ([ADR-0028](../docs/adr/0028-a-new-token-starts-its-deploy.md)): a red deploy turns the rotation red.
 4. Delete the old hand-made token in the Cloudflare dashboard.
 
 Targets with `"enabled": false` are proposals. Their permissions were read from each repository's deploy workflow and Wrangler config, and no deploy has run with them yet. Do not list private repositories here: this repository is public.

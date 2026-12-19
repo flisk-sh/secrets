@@ -9,7 +9,7 @@ const ACCOUNT = "a".repeat(32);
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 
 /** A Cloudflare account and a GitHub secret store in memory, with one clock that the tests move. */
-function world({ targets, breakVerify, breakGh, githubTokens, github, values } = {}) {
+function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github, values } = {}) {
   const state = { now: START, tokens: [], secrets: new Map(), logs: [], ghArgs: [], made: 0, workers: new Map() };
   const config = {
     rotateAfterDays: 60,
@@ -19,6 +19,7 @@ function world({ targets, breakVerify, breakGh, githubTokens, github, values } =
       { id: "site", enabled: true, repo: "o/site", environment: "prod", secret: "CF", permissions: ["Workers Scripts Edit", "Zone Read"], zones: ["x.si"] },
     ],
     ...(githubTokens && { githubTokens }),
+    ...(githubApps && { githubApps }),
   };
   const groups = [
     { id: "g-scripts", name: "Workers Scripts Write", scopes: ["com.cloudflare.api.account"] },
@@ -69,7 +70,7 @@ function world({ targets, breakVerify, breakGh, githubTokens, github, values } =
     state.secrets.set(`repos/${repo}/${env ? `environments/${env}` : "actions"}/secrets/${name}`, { value: input, at: state.now });
     return "";
   };
-  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async () => {}, log: (line) => state.logs.push(line) });
+  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async (ms) => { state.now += ms; }, log: (line) => state.logs.push(line) });
   return { state, run: (options) => rotator().run(options), check: () => rotator().check(), secret: () => state.secrets.get("repos/o/site/environments/prod/secrets/CF")?.value };
 }
 
@@ -247,4 +248,100 @@ test("the schema, the code and the example in AGENTS.md agree", () => {
   validateConfig({ ...real, targets: [minimal] });
   assert.deepEqual(Object.keys(real.githubTokens[0]).sort(), Object.keys(schema.properties.githubTokens.items.properties).sort());
   assert.deepEqual(Object.keys(real).sort(), Object.keys(schema.properties).sort());
+});
+
+// ADR-0028: a new deploy token starts the deploy it is for, and that deploy decides whether the run is green.
+const { generateKeyPairSync } = await import("node:crypto");
+const { privateKey: APP_KEY } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+const GEL = { id: "gel-app", kind: "github-app", enabled: true, app_id_secret: "GEL_ID", key_secret: "GEL_KEY", copy_to: [], must_reach: "org:o", permissions: { contents: "write", metadata: "read" } };
+
+/** api.github.com for the deploy: a dispatch starts the runs `runs(state)` returns, which finish as the clock moves. */
+function deployGithub({ runs = () => [{ status: "completed", conclusion: "success", html_url: "https://github.com/o/site/actions/runs/1" }], startsAfterMs = 0 } = {}) {
+  const gh = { dispatches: [], minted: [], revoked: [], dispatchedAt: null, scope: null };
+  const reply = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
+  gh.fetch = (clock) => async (url, { method, body }) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname === "/app/installations") return reply(Number(searchParams.get("page")) > 1 ? [] : [{ id: 9, account: { login: "o" }, permissions: GEL.permissions, repository_selection: "all" }]);
+    if (pathname === "/app/installations/9/access_tokens" && method === "POST") {
+      if (body) gh.scope = JSON.parse(body); // the check of the App asks without a body
+      gh.minted.push(`ghs_${gh.minted.length}`);
+      return reply({ token: gh.minted.at(-1) }, 201);
+    }
+    if (pathname === "/repos/o/site/dispatches" && method === "POST") {
+      gh.dispatches.push(JSON.parse(body));
+      gh.dispatchedAt = clock();
+      return reply(null, 204);
+    }
+    if (pathname === "/repos/o/site/actions/runs") {
+      assert.equal(searchParams.get("event"), "repository_dispatch");
+      assert.match(searchParams.get("created"), /^>=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      const started = gh.dispatchedAt !== null && clock() - gh.dispatchedAt >= startsAfterMs;
+      return reply({ workflow_runs: started ? runs(clock() - gh.dispatchedAt) : [] });
+    }
+    // The daily check of the App itself (ADR-0024), not part of the deploy.
+    if (pathname === "/installation/repositories") return reply({ repositories: [{ full_name: "o/site" }] });
+    if (pathname === "/orgs/o/repos") return reply([]);
+    if (pathname === "/installation/token" && method === "DELETE") {
+      gh.revoked.push(1);
+      return reply(null, 204);
+    }
+    return reply({}, 404);
+  };
+  return gh;
+}
+
+function deployWorld(options) {
+  const gh = deployGithub(options);
+  let clock = () => 0;
+  const w = world({ githubApps: [GEL], values: { GEL_ID: "1", GEL_KEY: APP_KEY }, github: (...args) => gh.fetch(clock)(...args) });
+  clock = () => w.state.now;
+  return { ...w, gh };
+}
+
+test("a new token starts the repository's deploy as the GEL App, and a passing deploy keeps the run green", async () => {
+  const w = deployWorld();
+  await w.run();
+  assert.equal(w.secret(), "SECRET-VALUE-1");
+  assert.deepEqual(w.gh.dispatches, [{ event_type: "deploy-token-rotated", client_payload: { target: "site", secret: "CF" } }]);
+  // The token reaches only that repository, and can only start and read its runs.
+  assert.deepEqual(w.gh.scope, { repositories: ["site"], permissions: { contents: "write", actions: "read", metadata: "read" } });
+  assert.ok(w.state.logs.some((l) => l.includes("the deploy of o/site passed with the new CF")));
+  assert.ok(w.gh.revoked.length >= 2, "the deploy token and the check token are both revoked");
+});
+
+test("a failing deploy makes the run red, and names the run", async () => {
+  const w = deployWorld({ runs: () => [{ status: "completed", conclusion: "failure", html_url: "https://github.com/o/site/actions/runs/2" }] });
+  await assert.rejects(w.run(), /site deploy/);
+  assert.equal(w.secret(), "SECRET-VALUE-1", "the token is stored either way: the old one may already be gone");
+  assert.ok(w.state.logs.some((l) => l.includes("runs/2")));
+});
+
+test("the rotator waits while the deploy runs, then judges it", async () => {
+  const w = deployWorld({ startsAfterMs: 30_000, runs: (age) => [{ status: age < 5 * 60_000 ? "in_progress" : "completed", conclusion: age < 5 * 60_000 ? null : "success", html_url: "u" }] });
+  await w.run();
+  assert.ok(w.state.logs.some((l) => l.includes("passed with the new CF")));
+});
+
+test("a deploy that never finishes makes the run red", async () => {
+  const w = deployWorld({ runs: () => [{ status: "in_progress", conclusion: null, html_url: "u" }] });
+  await assert.rejects(w.run(), /site deploy/);
+  assert.ok(w.state.logs.some((l) => l.includes("did not finish within 20 minutes")));
+});
+
+test("a repository with no workflow on the event gets a warning, not a red run", async () => {
+  const w = deployWorld({ runs: () => [] });
+  await w.run();
+  assert.ok(w.state.logs.some((l) => l.startsWith("::warning::site: no workflow in o/site runs on repository_dispatch deploy-token-rotated")));
+});
+
+test("no deploy starts when nothing was replaced, on a plan, or before the GEL App exists", async () => {
+  const w = deployWorld();
+  await w.run({ dryRun: true });
+  assert.equal(w.gh.dispatches.length, 0);
+  await w.run();
+  await w.run();
+  assert.equal(w.gh.dispatches.length, 1, "a token that is not due starts nothing");
+  const bare = world();
+  await bare.run();
+  assert.ok(bare.state.logs.some((l) => l.includes("gel-app is not set, so no deploy was started")));
 });
