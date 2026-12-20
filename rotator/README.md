@@ -90,6 +90,13 @@ The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has 
 
 Every run reads the public repositories of the organization and adds, in memory, the deploy targets, `gel-app` copies and probe servers they need ([ADR-0026](../docs/adr/0026-discover-what-repositories-need.md); the rules are in [AGENTS.md](../AGENTS.md)). `targets.json` is never rewritten, and what is written there wins. The run logs each repository it adds or skips, and why. It names no people. A repository with a hand-made `CLOUDFLARE_API_TOKEN` keeps it.
 
+## Repositories others can write to (`lock.mjs`)
+
+A repository that holds a deploy token takes merges from maintainers only, and the token sits in an environment only
+the default branch can use ([ADR-0031](../docs/adr/0031-lock-repositories-that-hold-a-deploy-token.md)). Every run
+checks this, and the rotator stores no token where it is not so. `node rotator/lock.mjs --names` says which
+repository lacks what.
+
 ## Probe keys for MCP servers (`mcpProbeKeys`)
 
 GEL probes MCP servers that need a key ([ADR-0025](../docs/adr/0025-mcp-probe-keys.md)). For each entry, when a `copy_to` secret is missing, or with `--only <id> --force`, the run makes a new `gelp_` key for every server, sets it as the server's Worker secret, then writes the JSON map `{url: key}` to every `copy_to` secret. Otherwise it only checks that the copies exist. It never replaces keys on a schedule.

@@ -58,8 +58,32 @@ jobs:
           permission-secrets: write
           permission-environments: write
           permission-metadata: read
+      # Administration lets the lock step fix a repository instead of only reporting it. Until an organization owner gives
+      # it to the flisk-rotator App, this step fails and the next one only checks (ADR-0031).
+      - name: Token that may lock repositories
+        id: admin
+        if: env.HAS_ROTATOR_APP == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.ROTATOR_APP_ID }}
+          private-key: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          owner: flisk-sh
+          permission-administration: write
+          permission-metadata: read
+      # Before rotation, so a repository locked here can get its token in the same run. A repository that is not locked
+      # fails the run at the end, not here: the other tokens still rotate.
+      - name: Lock repositories that hold a deploy token
+        id: lock
+        if: steps.app.outputs.token != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ADMIN_TOKEN: ${{ steps.admin.outputs.token }}
+        run: node rotator/lock.mjs
       - name: Rotate
         env:
+          LOCKED_REPOS: ${{ steps.lock.outputs.locked }}
           CLOUDFLARE_PARENT_TOKEN: ${{ secrets.CLOUDFLARE_PARENT_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.ROTATOR_GITHUB_TOKEN }}
@@ -122,6 +146,11 @@ jobs:
       - name: Say what organization secrets still need
         if: steps.org.outcome == 'failure'
         run: echo "::warning::The flisk-rotator App lacks the organization permission Secrets (read and write), so organization-secret access is not granted automatically yet."
+      - name: Fail when a repository with a deploy token is not locked
+        if: always() && steps.lock.outcome == 'failure'
+        run: |
+          echo "::error::See the step 'Lock repositories that hold a deploy token'."
+          exit 1
       # GitHub turns off schedules in a public repository after 60 days without activity. Enabling it again is meant to
       # reset that; if it ever stops anyway, the tokens still last 30 days past their due date.
       - name: Keep the schedule on

@@ -104,7 +104,9 @@ async function pool(items, limit, work) {
  * Reads the organization and adds what it finds to `config` (a copy owned by the rotator): new deploy targets, new
  * copy_to repositories of the github_app entry, and new servers of the probe_keys entry. Returns what it added.
  */
-export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets" }) {
+export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets", locked = (process.env.LOCKED_REPOS ?? "").split(",") }) {
+  // Repositories lock.mjs proved locked this run (ADR-0031): others may write there, but cannot reach an environment.
+  const lockedRepos = new Set(locked.map((r) => r.toLowerCase()));
   const d = config.discover;
   const notFound = (error) => /HTTP 404/.test(error.stderr ?? "");
   const json = async (path) => JSON.parse(await runGh(["api", path]));
@@ -168,7 +170,7 @@ export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh
       try {
         const wrangler = (await raw(`repos/${repo}/contents/wrangler.toml`)) ?? (await raw(`repos/${repo}/contents/wrangler.jsonc`)) ?? (await raw(`repos/${repo}/contents/wrangler.json`));
         if (!wrangler) log(`discover: ${repo} reads ${d.cloudflare_secret} but has no Wrangler config at its root; add it to targets.json by pull request`);
-        else if (await trustworthy(repo)) {
+        else if ((lockedRepos.has(lower) && environmentsOf(deploys)?.length) || (await trustworthy(repo))) {
           for (const target of deriveTargets({ repo, workflows: deploys, wrangler, zoneNames, secret: d.cloudflare_secret })) {
             if (ids.has(target.id)) target.id = `${target.id}-auto`;
             ids.add(target.id);
