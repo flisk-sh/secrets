@@ -431,6 +431,51 @@
       ]
     },
     {
+      "id": "flisk-tools-site",
+      "enabled": true,
+      "repo": "flisk-sh/flisk-tools",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "readme-score-site",
+      "enabled": true,
+      "repo": "flisk-sh/readme-score",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "citable-site",
+      "enabled": true,
+      "repo": "flisk-sh/citable",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
       "id": "website-apex",
       "enabled": true,
       "repo": "flisk-sh/website",
