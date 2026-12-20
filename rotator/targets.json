@@ -246,6 +246,23 @@
       "zones": [
         "flisk.si"
       ]
+    },
+    {
+      "id": "ship",
+      "enabled": true,
+      "repo": "flisk-sh/ship",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     }
   ],
   "githubApps": [
