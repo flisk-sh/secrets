@@ -1,6 +1,6 @@
 # 0031. A repository that holds a deploy token takes merges from maintainers only
 
-Status: accepted, 2026-12-20. Giving the flisk-rotator App "Administration: write" is the organization owner's decision and is open.
+Status: accepted, 2026-12-20. The owner gave the flisk-gel App "Administration: write" the same day (ADR-0024), and the lock step uses it.
 
 ## Context
 
@@ -20,8 +20,9 @@ hand, which does not cover the next repository.
 - With "Administration: write" it also checks who can push the default branch, and fixes all of it, including for a
   repository that only wants a token. Discovery then gives a token to a repository proven locked, if its deploy job
   names an environment and every admin of it is a maintainer.
-- Only the flisk-rotator App may get that permission: its key is in the `rotation` environment of this repository and
-  nowhere else. The `flisk-gel` App must not, because its key is copied into other repositories (ADR-0024).
+- The token for this comes from the flisk-rotator App if it has Administration, else from the flisk-gel App. Both keys
+  are in the `rotation` environment of this repository, which only `main` can use. The flisk-gel key is also copied into
+  the repositories in `copy_to` of ADR-0024, which only maintainers can write to.
 
 ## Alternatives
 
@@ -33,8 +34,8 @@ hand, which does not cover the next repository.
 
 ## Consequences
 
-- Until the permission is granted, the merge limit of the default branch is not checked and a new repository opened to
-  others is reported, not locked.
-- "Administration: write" also allows deleting a repository and changing its collaborators. Whoever gets the
-  rotator's key gets that. The App can already replace any secret.
+- Without an App token that has Administration, the merge limit of the default branch is not checked and a new
+  repository opened to others is reported, not locked.
+- "Administration: write" also allows deleting a repository and changing its collaborators. Whoever gets an App key
+  with it gets that, so a repository that is given the flisk-gel key must only have maintainers as writers.
 - The deploy job of a repository others write to has to name an environment.

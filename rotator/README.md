@@ -80,7 +80,7 @@ After that, the daily run:
 
 - signs a JWT with the key and finds the installation on the organization in `must_reach`;
 - goes red when a repository that is not archived is not covered, naming it when it is public;
-- goes red when the installation has fewer permissions than `permissions` declares, or has `administration`;
+- goes red when the installation has fewer permissions than `permissions` declares, or has `administration` that `permissions` does not declare;
 - mints a test installation token, uses it for the check, and revokes it;
 - copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to each repository in `copy_to` where they are missing. With `-f only=gel-app` it copies them again everywhere.
 

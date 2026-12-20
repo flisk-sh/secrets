@@ -144,10 +144,7 @@
             "type": "object",
             "minProperties": 1,
             "propertyNames": {
-              "pattern": "^[a-z_]+$",
-              "not": {
-                "const": "administration"
-              }
+              "pattern": "^[a-z_]+$"
             },
             "additionalProperties": {
               "enum": [
@@ -155,7 +152,7 @@
                 "write"
               ]
             },
-            "description": "The least the installation must have, as GitHub names them (contents, pull_requests, workflows, checks, metadata). administration is refused."
+            "description": "The least the installation must have, as GitHub names them (contents, pull_requests, workflows, checks, metadata). An installation with administration that is not declared here turns the run red."
           }
         }
       }

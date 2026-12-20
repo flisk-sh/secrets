@@ -8,7 +8,7 @@
 //   2. only maintainers and the flisk-gel App push claude/*, gel/*, release/* and bot/* (these can merge themselves)
 //   3. only they push the default branch, so only they merge
 //
-// With ADMIN_TOKEN (the flisk-rotator App with "Administration: write") it fixes what it finds. Without it, it checks
+// With ADMIN_TOKEN (an App token with "Administration: write": flisk-gel has it) it fixes what it finds. Without it, it checks
 // 1 and 2, and says that 3 is not checked. The log of this job is public: it prints counts, not repository names.
 //
 //   node rotator/lock.mjs [--names]     --names also says which repository and what, for a run on your own machine
@@ -207,7 +207,7 @@ export async function lock({ config, runGh, admin = null, home = "flisk-sh/secre
     }
   }
   log(`lock: repositories others can write to, with the deploy token: ${passed} locked, ${open.length} not locked, ${waiting.length} want a token and are not locked yet`);
-  log(admin ? "lock: Administration is granted, so what was missing was added" : "lock: the merge limit of the default branch is not checked, and nothing is fixed: the flisk-rotator App lacks Administration");
+  log(admin ? "lock: Administration is granted, so what was missing was added" : "lock: the merge limit of the default branch is not checked, and nothing is fixed: no App token with Administration");
   return { open, locked, waiting };
 }
 
