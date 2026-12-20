@@ -101,6 +101,27 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           RUNS_TOKEN: ${{ github.token }}
         run: node rotator/retire.mjs
+      # Approves organization-secret access by rule (rotator/grants.mjs). A token of its own: the App needs the organization
+      # permission "Secrets: read and write" for it, and rotation above does not depend on that.
+      - name: Token for organization secrets
+        id: org
+        if: env.HAS_ROTATOR_APP == 'true' && github.event_name != 'push'
+        continue-on-error: true
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.ROTATOR_APP_ID }}
+          private-key: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          owner: flisk-sh
+          permission-organization-secrets: write
+          permission-metadata: read
+      - name: Grant organization secrets to the repositories that use them
+        if: steps.org.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.org.outputs.token }}
+        run: node rotator/grants.mjs
+      - name: Say what organization secrets still need
+        if: steps.org.outcome == 'failure'
+        run: echo "::warning::The flisk-rotator App lacks the organization permission Secrets (read and write), so organization-secret access is not granted automatically yet."
       # GitHub turns off schedules in a public repository after 60 days without activity. Enabling it again is meant to
       # reset that; if it ever stops anyway, the tokens still last 30 days past their due date.
       - name: Keep the schedule on
