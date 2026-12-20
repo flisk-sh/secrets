@@ -8,9 +8,9 @@ Proposed
 
 ## Context
 
-secrets stores API keys and other secrets for humans (web, CLI) and machines (scoped, short-lived tokens). Plaintext must never be logged, never stored unencrypted, and returned only to an authorised caller. The service runs on Cloudflare Workers with Durable Objects, D1, KV and R2 for storage.
+secrets stores API keys and other secrets for humans (web, CLI) and machines (scoped, short-lived tokens). Plaintext must never be logged, never stored unencrypted, and returned only to an authorised caller. The service runs on Cloudflare Workers. Secrets live in tenant Durable Object storage (ADR-0003), and R2 holds backups.
 
-A read of the storage layer (a D1 export, a backup, an R2 object) must not reveal plaintext. The root key must also be rotatable without re-encrypting every secret payload.
+A read of the storage layer (a Durable Object export, a backup, an R2 object) must not reveal plaintext. The root key must also be rotatable without re-encrypting every secret payload.
 
 This ADR decides how each secret version is encrypted at rest: which keys exist, where they live, which algorithm and nonce scheme are used, and what is bound as associated data (AAD).
 
@@ -51,12 +51,12 @@ Each secret version gets a fresh random 256-bit DEK. The DEK encrypts the value.
 
 Choose Option B. Details:
 
-- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kid`.
+- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to Durable Object storage, D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kid`.
 - **DEK.** A 256-bit key from `crypto.getRandomValues`, generated per secret version and used for that version only. It exists in plaintext only in request memory.
 - **Algorithm.** AES-256-GCM through `crypto.subtle` (WebCrypto), with the default 128-bit authentication tag. The same primitive wraps the DEK, so the audit surface stays small.
 - **Nonces.** A fresh random 96-bit IV for every encryption, from `crypto.getRandomValues`. Two IVs per version: one for the DEK wrap, one for the value. NIST SP 800-38D limits random-IV use to about 2^32 invocations per key. Every DEK wrap is a KEK invocation, so the service tracks a KEK usage counter and forces a KEK rotation well before that bound. Setting the threshold is an open question below.
 - **AAD.** A canonical, versioned byte encoding of: format version, secret id, secret version number, `kid` and owner id. A distinct label (`"dek-wrap"` or `"value"`) is included per layer, so a wrapped DEK cannot be substituted for a value, or the reverse. Changing any bound field makes decryption fail.
-- **Storage record.** One D1 row per secret version: `{ v, kid, wrappedDek, dekIv, ciphertext, valueIv }`. The GCM tag is part of each ciphertext blob, not a separate column.
+- **Storage record.** One row per secret version in tenant Durable Object storage: `{ v, kid, wrappedDek, dekIv, ciphertext, valueIv }`. The GCM tag is part of each ciphertext blob, not a separate column.
 - **Failure handling.** Any decryption or unwrap failure returns a generic error to the caller. Error logs carry the secret id and `kid` only, never bytes of key or plaintext.
 - **Account deletion.** Deleting an account destroys every wrapped DEK of that account. There is no per-account key layer and the record format does not change.
 - **Rotation.** Create a new KEK with a new `kid`. A background job decrypts each DEK with the old KEK and rewraps it under the new one, then updates `kid`. Value ciphertexts are not touched. The old KEK is retired only after no rows reference it.
@@ -80,7 +80,7 @@ Choose Option B. Details:
 
 - Nonce reuse under one KEK would be catastrophic. Mitigation: random IVs from `crypto.getRandomValues`, a usage counter, and a test that asserts IV uniqueness per encryption call.
 - A stale isolate might keep using a retired KEK. Mitigation: a KEK id lookup on each load and a bounded cache lifetime [UNVERIFIED: the docs say editing a secret replaces the value "in all services using the secret" (https://developers.cloudflare.com/secrets-store/manage-secrets/how-to/) but give no propagation time, and do not say how long a running isolate keeps a previously fetched value].
-- Durable Objects or D1 may have size or row limits that affect the record format (DO SQLite: 8 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
+- Durable Object row limits may affect the record format (DO SQLite: 8 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
 
 ## Open Questions
 
@@ -97,4 +97,4 @@ Choose Option B. Details:
 - NIST SP 800-38F: Methods for Key Wrapping (background for AES-KW).
 - RFC 3394: AES Key Wrap Algorithm.
 - W3C Web Cryptography API (SubtleCrypto `encrypt`, `decrypt`, `wrapKey`, `unwrapKey`; AES-GCM parameters).
-- Cloudflare Workers, Secrets Store, D1 and Durable Objects documentation. Specific limits and availability are not cited here and are marked [UNVERIFIED] where relied on.
+- Cloudflare Workers, Secrets Store and Durable Objects documentation. Specific limits and availability are not cited here and are marked [UNVERIFIED] where relied on.

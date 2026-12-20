@@ -1,21 +1,21 @@
 # ADR-0005: Where the KEK Lives, How It Rotates, and Break-Glass
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
-secrets encrypts every stored secret with envelope encryption. Each secret gets its own data encryption key (DEK). The DEK encrypts the secret value. A key encryption key (KEK) wraps each DEK, and the wrapped DEK is stored in D1 next to the ciphertext. Whoever can read the KEK can unwrap every DEK, so the KEK is the most sensitive key in the system.
+secrets encrypts every stored secret with envelope encryption. Each secret gets its own data encryption key (DEK). The DEK encrypts the secret value. A key encryption key (KEK) wraps each DEK, and the wrapped DEK is stored in tenant Durable Object storage next to the ciphertext (ADR-0003). Whoever can read the KEK can unwrap every DEK, so the KEK is the most sensitive key in the system.
 
 The service runs as a stateless Worker. It has no disk and no long-lived process that could hold an unlocked key in memory between requests. That rules out most "operator types a passphrase at boot" designs, because every cold start would need a human.
 
 We need to decide where the KEK lives, who can read it, how it changes over time, and what happens when the normal path is unavailable. The design must stay simple enough for one person to run, and it must not make the common case depend on a second vendor.
 
-Building blocks assumed here, each to be confirmed before implementation: Workers secrets as encrypted bindings (values cannot be viewed after being set; https://developers.cloudflare.com/workers/configuration/secrets/), Cloudflare Secrets Store as an account-level secret service bound into Workers (open beta; binding via `secrets_store_secrets`; https://developers.cloudflare.com/secrets-store/integrations/workers/) (values cannot be decrypted or accessed via API or dashboard once added, https://developers.cloudflare.com/secrets-store/manage-secrets/; the Read API permission and the Reporter role give metadata only, https://developers.cloudflare.com/secrets-store/access-control/) [UNVERIFIED: Secrets Store plan availability and pricing are not stated in the docs], D1 for wrapped-DEK rows (10 GB per database on Paid, https://developers.cloudflare.com/d1/platform/limits/), and Workers Web Crypto for AES-GCM and HMAC (AES-GCM and HMAC via importKey; https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
+Building blocks assumed here, each to be confirmed before implementation: Workers secrets as encrypted bindings (values cannot be viewed after being set; https://developers.cloudflare.com/workers/configuration/secrets/), Cloudflare Secrets Store as an account-level secret service bound into Workers (open beta; binding via `secrets_store_secrets`; https://developers.cloudflare.com/secrets-store/integrations/workers/) (values cannot be decrypted or accessed via API or dashboard once added, https://developers.cloudflare.com/secrets-store/manage-secrets/; the Read API permission and the Reporter role give metadata only, https://developers.cloudflare.com/secrets-store/access-control/) [UNVERIFIED: Secrets Store plan availability and pricing are not stated in the docs], tenant Durable Object storage for wrapped-DEK rows (10 GB per SQLite-backed object on Paid, https://developers.cloudflare.com/durable-objects/platform/limits/), and Workers Web Crypto for AES-GCM and HMAC (AES-GCM and HMAC via importKey; https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
 ## Decision Drivers
 
-- The plaintext KEK must never be logged, never written to D1, KV or R2, and never returned by any API.
+- The plaintext KEK must never be logged, never written to Durable Object storage, D1, KV or R2, and never returned by any API.
 - Rotating the KEK must not require re-encrypting every secret payload. Only key wrapping should change.
 - A single operator must be able to run the service. Unseal or boot ceremonies that need several people online are out of scope.
 - Cloudflare account compromise is in the threat model (ADR-0002). Custody should limit what a single admin login can do, but it cannot remove Cloudflare from the trust base.
@@ -73,9 +73,9 @@ Use **Option B for the active KEK, with a Workers secret (Option A) as the devel
 Concretely:
 
 1. The active KEK is a 256-bit key held in Secrets Store and bound to the Worker. It is never a plain environment variable in production.
-2. Each KEK has a key ID (`kid`, for example `kek-2026-12-a`). Every wrapped DEK row in D1 stores the `kid` it was wrapped under.
+2. Each KEK has a key ID (`kid`, for example `kek-2026-12-a`). Every wrapped DEK row in tenant Durable Object storage stores the `kid` it was wrapped under.
 3. Rotation adds a new KEK, marks it active for new wraps, and keeps old KEKs decrypt-only until re-wrapping finishes.
-4. Re-wrapping decrypts each DEK with the old KEK and wraps it with the new one. Secret ciphertext is untouched, because only the small wrapped-DEK value changes. The job is resumable, idempotent, and runs in batches, with progress stored in D1.
+4. Re-wrapping decrypts each DEK with the old KEK and wraps it with the new one. Secret ciphertext is untouched, because only the small wrapped-DEK value changes. The job is resumable, idempotent, and runs in batches, with progress stored in each tenant Durable Object.
 5. DEK rotation (new key for a secret value) is separate, rarer, and triggered by a user action or by a secret update.
 6. Break-glass uses an offline recovery copy of the KEK, held in two places the operator controls, described below.
 
@@ -84,7 +84,7 @@ Why this option: it keeps the common path to one vendor and one deploy, it makes
 ### Rotation procedure
 
 - Schedule: a KEK rotation at least once a year, and immediately after any suspected exposure of Cloudflare credentials or deploy access.
-- Steps: generate the new KEK offline or in a dedicated admin flow; write it to Secrets Store as a new version; deploy a Worker version that knows both `kid` values; start the re-wrap job; verify that no D1 rows reference the old `kid`; then retire the old KEK to decrypt-only for a fixed window and finally destroy it.
+- Steps: generate the new KEK offline or in a dedicated admin flow; write it to Secrets Store as a new version; deploy a Worker version that knows both `kid` values; start the re-wrap job; verify that no row in any tenant Durable Object references the old `kid`; then retire the old KEK to decrypt-only for a fixed window and finally destroy it.
 - The old KEK is never deleted while any row still references it. The job writes a count to the audit log before retirement.
 - Rollback: if the new KEK is wrong, re-wrapping has not started, so the old KEK still works. Once re-wrapping has written new rows, rollback means re-wrapping back, which is why the job checks a test unwrap on a sample before it writes.
 

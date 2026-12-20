@@ -1,7 +1,7 @@
 # ADR-0002: Threat model for secrets
 
 Status: Proposed
-Date: 2026-12
+Date: 2026-12-20
 
 ## Context
 
@@ -22,7 +22,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 | ID | Asset | Why it matters |
 |----|-------|----------------|
 | A1 | Plaintext secret values | The thing we exist to protect. Exists only in memory, during a request, inside an authorised path. |
-| A2 | Ciphertext, wrapped data keys, nonces | Stored in D1, R2 or Durable Object storage. Useless without the key hierarchy, but must not be tampered with. |
+| A2 | Ciphertext, wrapped data keys, nonces | Stored in tenant Durable Object storage (ADR-0003), and in its R2 backups. Useless without the key hierarchy, but must not be tampered with. |
 | A3 | Key-encryption key (KEK) and its access policy | If leaked, every stored secret becomes readable from a database copy. |
 | A4 | Signing keys and issued tokens | Forged tokens grant access. Stolen tokens grant access until expiry. |
 | A5 | Metadata: names, owners, scopes, tags, access history | Leaks structure (what a team holds) even when values stay encrypted. |
@@ -51,7 +51,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **TB1 Browser to Worker.** TLS, strict cookies or bearer handling, Content Security Policy. Untrusted input crosses here.
 - **TB2 CLI or machine client to Worker.** TLS, bearer tokens with scope and expiry. The client may be a developer laptop or a CI runner.
 - **TB3 Worker to Durable Object.** Internal binding: the Worker obtains a Durable Object stub through the `DurableObjectNamespace` on its `env` bindings (https://developers.cloudflare.com/durable-objects/api/namespace/), not through a public route we expose. We treat the DO as holding per-tenant state and serialising writes.
-- **TB4 Worker or DO to storage (D1, KV, R2).** Storage is assumed readable by anyone with platform access. Confidentiality here depends on encryption, not on storage ACLs.
+- **TB4 Worker or DO to storage (Durable Object storage, D1, KV, R2).** Storage is assumed readable by anyone with platform access. Confidentiality here depends on encryption, not on storage ACLs.
 - **TB5 Worker to KEK source (Secrets Store or Worker secret).** The most sensitive crossing. Only the code path that decrypts may reach it.
 - **TB6 Flisk Account to secrets.** Signed identity assertions. We trust the signature and expiry, not the presence of a header.
 - **TB7 Cloudflare control plane to deployment.** Dashboard, API tokens, and deploy credentials. Sits above everything else.
