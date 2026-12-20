@@ -20,5 +20,5 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - run: node --test rotator/*.test.mjs
+      - run: node --test rotator/*.test.mjs tools/*.test.mjs
       - run: shellcheck rotator/*.sh
