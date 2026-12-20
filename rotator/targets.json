@@ -146,6 +146,40 @@
       ]
     },
     {
+      "id": "fleet-site",
+      "enabled": true,
+      "repo": "flisk-sh/fleet",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "host-site",
+      "enabled": true,
+      "repo": "flisk-sh/host",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
       "id": "ranker",
       "enabled": true,
       "repo": "flisk-sh/ranker",
