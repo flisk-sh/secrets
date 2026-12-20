@@ -9,6 +9,7 @@ Resolution: decide once. Simplest path is to keep ADR-0003 and amend 0004, 0005,
 
 **C2. Key granularity (ADR-0003, 0004, 0018).** ADR-0003 says a per-tenant data key; ADR-0004 says a fresh DEK per secret version; ADR-0018 says "per-account DEKs are preferred in ADR-0004" and relies on destroying them for deletion.
 Resolution: keep ADR-0004 (per-version DEK) and fix ADR-0003 wording. For deletion, either add a per-account key layer between KEK and DEK (changes 0004) or destroy all of the account's wrapped DEKs, which needs no format change.
+Decided: per-version DEK; deletion destroys the account's wrapped DEKs / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C3. Record schema (ADR-0004, 0005, 0012).** ADR-0004: `{v, kekId, wrappedDek, dekIv, ciphertext, valueIv}`. ADR-0012: `ciphertext, nonce, key_id`, with no wrapped DEK or second IV. Names differ (`kekId`, `kid`, `key_id`).
 Resolution: ADR-0004 owns the format; ADR-0012 should reference it. Standardise on `kid`.
