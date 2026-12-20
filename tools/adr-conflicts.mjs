@@ -3,7 +3,8 @@
 // line). The line `Decision: <option> / <who> / <date>` in its body fills the conflict's empty decision field; without
 // it, the field says "recommended resolution / <author> / <merge date>". A field already filled is left as it is.
 // Runs from .github/workflows/adr-conflicts.yml on every push to main that touches docs/adr/.
-// Usage: node tools/adr-conflicts.mjs [--dry-run]   (needs gh and GH_TOKEN; REPO and ISSUE default to this epic)
+// Usage: node tools/adr-conflicts.mjs [--dry-run]   (needs gh at /usr/bin/gh or GH_BIN, and GH_TOKEN; REPO and ISSUE
+// default to this epic)
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -50,7 +51,9 @@ export function tick(body, resolved) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const repo = process.env.REPO || 'flisk-sh/secrets';
   const issue = process.env.ISSUE || '22';
-  const gh = (...a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+  // An absolute path, so a writable directory early in PATH cannot swap gh out (GH_BIN overrides it off the runner).
+  const GH = process.env.GH_BIN || '/usr/bin/gh';
+  const gh = (...a) => execFileSync(GH, a, { encoding: 'utf8', maxBuffer: 1 << 26 });
   // The list API, not search: search lags a few seconds behind a merge, and this runs right after one.
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'merged', '--limit', '300', '--json', 'number,body,mergedAt,author'));
   const body = JSON.parse(gh('issue', 'view', issue, '-R', repo, '--json', 'body')).body;
@@ -60,7 +63,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (next === body) console.log(`#${issue} is up to date`);
   else if (process.argv.includes('--dry-run')) console.log(next);
   else {
-    execFileSync('gh', ['issue', 'edit', issue, '-R', repo, '--body-file', '-'], { input: next });
+    execFileSync(GH, ['issue', 'edit', issue, '-R', repo, '--body-file', '-'], { input: next });
     console.log(`#${issue} updated`);
   }
 }
