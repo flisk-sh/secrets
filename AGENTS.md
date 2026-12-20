@@ -140,6 +140,10 @@ Never print the key or a minted token, and never copy them to another place. To 
 
 Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and deploy it. Discovery adds your server, and the next run makes new keys for every server because one Worker lacks its key ([ADR-0025](docs/adr/0025-mcp-probe-keys.md)). If discovery cannot find your URL, add your server to `servers` of `gel-probe-keys` under `mcpProbeKeys` in [`rotator/targets.json`](rotator/targets.json) by pull request, with its `/mcp` URL, Worker name and Worker secret name; the merge does the rest. The key may only open the handshake and `tools/list`, never `tools/call`; your server must enforce that. The run makes new keys for every listed server, sets each in its Worker, and writes the map `{url: key}` to `GEL_MCP_KEYS` in flisk-sh/gel. Keys are never replaced on a schedule.
 
+### Your workflow reads an organization secret
+
+Nothing to ask for. Merge the workflow that reads `secrets.NAME` to your default branch: within three hours the rotator adds your repository to that secret ([`rotator/grants.mjs`](rotator/grants.mjs)). It does so only for a public repository, not a fork or archived, where everyone who can push can also push to flisk-sh/gel. It only adds access.
+
 ## What you can rely on
 
 - The secret is replaced every 60 days under the same name. Read it at deploy time; never copy it to another place.
