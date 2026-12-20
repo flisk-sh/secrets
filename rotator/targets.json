@@ -535,6 +535,11 @@
           "url": "https://analytics.flisk.si/mcp",
           "worker": "analytics",
           "worker_secret": "GEL_PROBE_KEY"
+        },
+        {
+          "url": "https://fleet.flisk.si/mcp",
+          "worker": "fleet",
+          "worker_secret": "GEL_PROBE_KEY"
         }
       ],
       "copy_to": [
