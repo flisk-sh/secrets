@@ -84,7 +84,7 @@ After that, the daily run:
 - mints a test installation token, uses it for the check, and revokes it;
 - copies `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` to each repository in `copy_to` where they are missing. With `-f only=gel-app` it copies them again everywhere.
 
-A `copy_to` item is `"owner/name"` (repository secrets) or `{ "repo": "owner/name", "environment": "name" }`. The second form writes the ID and key only into that environment. `lock.mjs` creates the environment and limits it to the default branch first, and the copy is refused while it is not limited ([ADR-0031](../docs/adr/0031-lock-repositories-that-hold-a-deploy-token.md)). Use it for a repository that people outside the maintainers can write to: its jobs then name the environment and mint a token with `actions/create-github-app-token`.
+A `copy_to` item is `"owner/name"` (repository secrets) or `{ "repo": "owner/name", "environment": "name" }`. The second form writes the ID and key only into that environment. `lock.mjs` creates the environment and limits it to the default branch first, and the copy is refused while it is not limited ([ADR-0031](../docs/adr/0031-lock-repositories-that-hold-a-deploy-token.md)). An optional `branches` list (for example `["release/*"]`) lets branches under `claude/`, `gel/`, `release/` or `bot/` use the environment too, because `lock.mjs` already limits those branches to the maintainers and the flisk-gel App. Use it for a repository that people outside the maintainers can write to: its jobs then name the environment and mint a token with `actions/create-github-app-token`.
 
 The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has to be granted per repository.
 

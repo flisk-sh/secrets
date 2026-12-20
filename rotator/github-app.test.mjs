@@ -170,7 +170,7 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   const gel = real.githubApps.find((a) => a.id === "gel-app");
   assert.deepEqual(gel.permissions, DECLARED);
   // gel itself, and the MCP autofix pilots, whose gel-fix.yml calls gel's reusable fixer with their own secrets.
-  assert.deepEqual(gel.copy_to, ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check", { repo: "flisk-sh/flisk-cli", environment: "release" }]);
+  assert.deepEqual(gel.copy_to, ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check", { repo: "flisk-sh/flisk-cli", environment: "release", branches: ["release/*"] }]);
   // setup-app.sh asks GitHub for exactly what targets.json declares, so a new App passes its first check.
   const script = readFileSync(new URL("setup-app.sh", import.meta.url), "utf8");
   assert.deepEqual(JSON.parse(script.match(/make_app flisk-gel [\s\S]*?'(\{.*?\})'/)[1]), gel.permissions);
@@ -188,6 +188,10 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   assert.throws(bad({ copyTo: [] }), /unknown field "copyTo"/);
   assert.doesNotThrow(bad({ copy_to: [{ repo: "o/x", environment: "release" }] }));
   assert.throws(bad({ copy_to: [{ repo: "o/x" }] }), /needs copy_to as a list/);
+  assert.doesNotThrow(bad({ copy_to: [{ repo: "o/x", environment: "release", branches: ["release/*"] }] }));
+  for (const branches of [["main"], ["*"], ["feature/*"], ["release/a/b"], [], "release/*"]) {
+    assert.throws(bad({ copy_to: [{ repo: "o/x", environment: "release", branches }] }), /needs branches in a copy_to/, JSON.stringify(branches));
+  }
   assert.throws(bad({ copy_to: [{ repo: "o/x", environment: "release", secret: "A" }] }), /unknown field "secret"/);
   assert.throws(bad({ id: real.targets[0].id }), /used twice/);
   const schema = JSON.parse(readFileSync(new URL("targets.schema.json", import.meta.url), "utf8"));

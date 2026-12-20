@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { discover } from "./discover.mjs";
-import { lock, managedNames, unsafeToStore, unusedSecrets } from "./lock.mjs";
+import { extraBranches, lock, managedNames, onlyDefaultBranch, unsafeToStore, unusedSecrets } from "./lock.mjs";
 
 const GEL = "flisk-sh/gel";
 const config = () => ({ targets: [], discover: { org: "flisk-sh", trust_writers_of: GEL, cloudflare_secret: "CLOUDFLARE_API_TOKEN" } });
@@ -196,4 +196,26 @@ test("an environment that holds a GitHub App key is limited to the default branc
     assert.deepEqual([out.locked, out.open], [[], []]);
     assert.deepEqual(quietWorld.state.writes, []);
   }
+});
+
+test("an environment may also allow release/* when targets.json says so, and nothing else", async () => {
+  const c = config();
+  c.githubApps = [{ id: "app", enabled: true, copy_to: [{ repo: "flisk-sh/app", environment: "release", branches: ["release/*", "main", "feature/*"] }] }];
+  assert.deepEqual(extraBranches(c, "flisk-sh/app", "release"), ["release/*"], "only branches the ruleset limits to maintainers count");
+  assert.deepEqual(extraBranches(c, "flisk-sh/app", "other"), []);
+
+  const { runGh, state } = world({ environment: "release" });
+  const noWorkflow = async (args, options) => (args.at(-1) === "repos/flisk-sh/app/contents/.github/workflows" ? JSON.stringify([]) : runGh(args, options));
+  const { locked } = await lock({ config: c, runGh: noWorkflow, admin: noWorkflow, log: quiet });
+  assert.deepEqual(locked, ["flisk-sh/app"]);
+  assert.deepEqual(state.policies.map((p) => p.name).sort(), ["main", "release/*"]);
+
+  // The extra pattern is accepted only where targets.json names it, and anything else on the environment is removed.
+  const read = (also) => onlyDefaultBranch(runGh, "flisk-sh/app", "release", "main", also);
+  assert.equal(await read(["release/*"]), true);
+  assert.equal(await read([]), false);
+  state.policies.push({ id: 9, name: "feature/*", type: "branch" });
+  assert.equal(await read(["release/*"]), false);
+  const why = (target) => unsafeToStore({ runGh, target: { repo: "flisk-sh/app", ...target }, trustWritersOf: GEL });
+  assert.match(await why({ environment: "release", branches: ["release/*"] }), /not limited to main, release\/\*/);
 });

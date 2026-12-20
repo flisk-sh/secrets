@@ -479,7 +479,10 @@
         "flisk-sh/eol-check",
         {
           "repo": "flisk-sh/flisk-cli",
-          "environment": "release"
+          "environment": "release",
+          "branches": [
+            "release/*"
+          ]
         }
       ],
       "must_reach": "org:flisk-sh",

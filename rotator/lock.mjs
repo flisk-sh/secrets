@@ -59,13 +59,27 @@ async function people(runGh, repo) {
   return { writers: logins((c) => c.permissions?.push), admins: logins((c) => c.permissions?.admin) };
 }
 
-/** True when the environment runs on the default branch and nothing else. Anyone can read this on a public repository. */
-export async function onlyDefaultBranch(runGh, repo, environment, branch) {
+/**
+ * True when the environment runs on the default branch and nothing else. `also` are branch patterns the ruleset of this
+ * file already limits to maintainers (see EXTRA_BRANCH), so they add nobody. Anyone can read this on a public repository.
+ */
+export async function onlyDefaultBranch(runGh, repo, environment, branch, also = []) {
   const { maybe } = reader(runGh);
   const path = `repos/${repo}/environments/${encodeURIComponent(environment)}`;
   if (!(await maybe(path))?.deployment_branch_policy?.custom_branch_policies) return false;
   const policies = (await maybe(`${path}/deployment-branch-policies`))?.branch_policies ?? [];
-  return policies.length === 1 && policies[0].name === branch && (policies[0].type ?? "branch") === "branch";
+  const wanted = [branch, ...also].sort();
+  return policies.length === wanted.length && policies.every((p) => (p.type ?? "branch") === "branch") && policies.map((p) => p.name).sort().every((name, i) => name === wanted[i]);
+}
+
+/** A pattern the ruleset limits to maintainers: one of PREFIXES, a slash, then one name level (an environment's `*` skips `/`). */
+export const EXTRA_BRANCH = new RegExp(`^(${PREFIXES.join("|")})/[\\w.-]*\\*?[\\w.-]*$`);
+
+/** The extra branch patterns a githubApps entry allows for an environment of a repository. */
+export function extraBranches(config, repo, environment) {
+  const found = (config.githubApps ?? []).filter((a) => a.enabled).flatMap((a) => copyTargets(a))
+    .filter((c) => c.environment === environment && c.repo.toLowerCase() === repo.toLowerCase()).flatMap((c) => c.branches ?? []);
+  return [...new Set(found)].filter((b) => EXTRA_BRANCH.test(b));
 }
 
 /**
@@ -78,8 +92,8 @@ export async function unsafeToStore({ runGh, target, trustWritersOf }) {
   const why = "people who cannot push to " + trustWritersOf + " can write to the repository";
   if (!target.environment) return `${why}, and a repository secret can be read from any branch: the target needs an environment`;
   const { default_branch: branch } = await reader(runGh).json(`repos/${target.repo}`);
-  if (await onlyDefaultBranch(runGh, target.repo, target.environment, branch)) return "";
-  return `${why}, and the environment ${target.environment} is not limited to ${branch}`;
+  if (await onlyDefaultBranch(runGh, target.repo, target.environment, branch, (target.branches ?? []).filter((b) => EXTRA_BRANCH.test(b)))) return "";
+  return `${why}, and the environment ${target.environment} is not limited to ${[branch, ...(target.branches ?? [])].join(", ")}`;
 }
 
 /** Secret names that rotator/targets.json manages anywhere; they are never removed. */
@@ -96,7 +110,7 @@ export function unusedSecrets({ names, workflows, keep }) {
 }
 
 /** What one repository lacks. `admin` is runGh with Administration, or null. */
-async function inspect({ runGh, admin, repo, branch, secret, environments, maintainers }) {
+async function inspect({ runGh, admin, repo, branch, secret, environments, maintainers, extra = () => [] }) {
   const { maybe, all } = reader(runGh);
   const found = [];
   const names = async (path) => (await all(path, (page) => page.secrets)).map((s) => s.name);
@@ -107,7 +121,7 @@ async function inspect({ runGh, admin, repo, branch, secret, environments, maint
   for (const name of existing) if ((await names(`repos/${repo}/environments/${encodeURIComponent(name)}/secrets`)).includes(secret)) holding.push(name);
   // Environments that hold the token, and the ones a deploy job names: the token goes there next.
   for (const environment of new Set([...holding, ...environments])) {
-    if (!(await onlyDefaultBranch(runGh, repo, environment, branch))) found.push({ kind: "environment", environment });
+    if (!(await onlyDefaultBranch(runGh, repo, environment, branch, extra(environment)))) found.push({ kind: "environment", environment });
   }
 
   for (const prefix of PREFIXES) {
@@ -130,7 +144,7 @@ async function inspect({ runGh, admin, repo, branch, secret, environments, maint
 }
 
 /** Makes the changes for what inspect() found. A repository secret is left: only a person or a pull request moves it. */
-async function fix({ admin, repo, branch, found, maintainers }) {
+async function fix({ admin, repo, branch, found, maintainers, extra = () => [] }) {
   const { json, maybe } = reader(admin);
   const send = (method, path, body) => admin(["api", "-X", method, path, "--input", "-"], { input: JSON.stringify(body) });
   const gel = await json(`apps/${GEL_APP}`);
@@ -139,8 +153,9 @@ async function fix({ admin, repo, branch, found, maintainers }) {
     const path = `repos/${repo}/environments/${encodeURIComponent(environment)}`;
     await send("PUT", path, { deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
     const policies = (await maybe(`${path}/deployment-branch-policies`))?.branch_policies ?? [];
-    for (const p of policies) if (p.name !== branch || p.type === "tag") await admin(["api", "-X", "DELETE", `${path}/deployment-branch-policies/${p.id}`]);
-    if (!policies.some((p) => p.name === branch && p.type !== "tag")) await send("POST", `${path}/deployment-branch-policies`, { name: branch, type: "branch" });
+    const wanted = [branch, ...extra(environment)];
+    for (const p of policies) if (!wanted.includes(p.name) || p.type === "tag") await admin(["api", "-X", "DELETE", `${path}/deployment-branch-policies/${p.id}`]);
+    for (const name of wanted) if (!policies.some((p) => p.name === name && p.type !== "tag")) await send("POST", `${path}/deployment-branch-policies`, { name, type: "branch" });
   }
 
   if (found.some((f) => f.kind === "branches")) {
@@ -215,10 +230,11 @@ export async function lock({ config, runGh, admin = null, home = "flisk-sh/secre
       if (!workflows.length && !explicit.length && !appEnvironments.length) continue;
 
       const environments = [...(environmentsOf(workflows) ?? []), ...explicit.flatMap((t) => t.environment ?? []), ...appEnvironments];
-      const look = () => inspect({ runGh, admin, repo, branch, secret, environments, maintainers });
+      const extra = (environment) => extraBranches(config, repo, environment);
+      const look = () => inspect({ runGh, admin, repo, branch, secret, environments, maintainers, extra });
       let { found, holds } = await look();
       if (found.length && admin) {
-        await fix({ admin, repo, branch, found, maintainers });
+        await fix({ admin, repo, branch, found, maintainers, extra });
         ({ found, holds } = await look());
       }
       if (found.length) {

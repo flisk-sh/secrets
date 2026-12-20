@@ -43,5 +43,8 @@ hand, which does not cover the next repository.
   with it gets that, so a repository that is given the flisk-gel key must only have maintainers as writers, or get the
   key only in an environment: a `copy_to` of the `github-app` entry may be `{ "repo", "environment" }`. The lock step
   creates that environment and limits it to the default branch before the copy, and the rotate run refuses to copy the
-  key into an environment that is not limited, so a job there mints its tokens at run time and no other branch can read the key.
+  key into an environment that is not limited, so a job there mints its tokens at run time and no other branch can read the key. A repository whose release runs on
+  `release/*` branches may name them as `branches` in that `copy_to`: only patterns under `claude/`, `gel/`, `release/`
+  and `bot/` are accepted, because the same lock step already limits who can create or change those branches to the
+  maintainers and the flisk-gel App, so the environment gains no reader.
 - The deploy job of a repository others write to has to name an environment.
