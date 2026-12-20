@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { discover } from "./discover.mjs";
-import { lock, unsafeToStore } from "./lock.mjs";
+import { lock, managedNames, unsafeToStore, unusedSecrets } from "./lock.mjs";
 
 const GEL = "flisk-sh/gel";
 const config = () => ({ targets: [], discover: { org: "flisk-sh", trust_writers_of: GEL, cloudflare_secret: "CLOUDFLARE_API_TOKEN" } });
@@ -62,9 +62,26 @@ function world({ outsider = true, repoSecret = false, envLimited = false, branch
 
 const quiet = () => {};
 
+test("a secret no workflow reads is unused, unless the rotator manages it", () => {
+  const workflows = ["env:\n  A: ${{ secrets.USED }}\n  B: ${{ secrets.USED_TOO_LONG_NAME }}"];
+  const keep = new Set(["MANAGED"]);
+  assert.deepEqual(unusedSecrets({ names: ["USED", "USED_TOO_LONG_NAME", "USED_TOO", "MANAGED", "OLD"], workflows, keep }), ["USED_TOO", "OLD"]);
+});
+
+test("nothing is called unused when a workflow passes all secrets on", () => {
+  for (const text of ["jobs:\n  a:\n    uses: ./x.yml\n    secrets: inherit", "x: ${{ toJSON(secrets) }}", "x: ${{ secrets[matrix.name] }}"]) {
+    assert.deepEqual(unusedSecrets({ names: ["OLD"], workflows: [text], keep: new Set() }), []);
+  }
+});
+
+test("the names targets.json manages are kept", () => {
+  const names = managedNames({ discover: { cloudflare_secret: "CF" }, targets: [{ secret: "TOKEN" }], githubApps: [{ app_id_secret: "APP_ID", key_secret: "APP_KEY" }], mcpProbeKeys: [{ servers: [{ worker_secret: "PROBE" }] }] });
+  assert.deepEqual([...names].sort(), ["APP_ID", "APP_KEY", "CF", "PROBE", "TOKEN"]);
+});
+
 test("a repository only maintainers can write to is left alone", async () => {
   const { runGh } = world({ outsider: false, repoSecret: true });
-  assert.deepEqual(await lock({ config: config(), runGh, log: quiet }), { open: [], locked: [], waiting: [] });
+  assert.deepEqual(await lock({ config: config(), runGh, log: quiet }), { open: [], locked: [], waiting: [], pruned: [] });
 });
 
 test("without Administration it reports what is missing and prints no names", async () => {
@@ -76,6 +93,33 @@ test("without Administration it reports what is missing and prints no names", as
   assert.deepEqual(state.writes, []);
   assert.doesNotMatch(lines.join("\n"), /flisk-sh\/app|guest/);
   assert.match(lines.join("\n"), /is not checked/);
+});
+
+test("lock removes a secret nothing reads in a repository others can write to, and not in a dry run", async () => {
+  const run = async (dryRun) => {
+    const { runGh } = world({ outsider: true });
+    const calls = [];
+    const wrapped = async (args, options) => {
+      if (args.includes("DELETE")) calls.push(args.at(-1));
+      if (args.at(-1).startsWith("repos/flisk-sh/app/actions/secrets") && !args.includes("DELETE")) return JSON.stringify({ secrets: [{ name: "OLD_KEY" }, { name: "CLOUDFLARE_API_TOKEN" }] });
+      return runGh(args, options);
+    };
+    const out = await lock({ config: config(), runGh: wrapped, log: quiet, dryRun });
+    return { calls, pruned: out.pruned };
+  };
+  assert.deepEqual(await run(false), { calls: ["repos/flisk-sh/app/actions/secrets/OLD_KEY"], pruned: [{ repo: "flisk-sh/app", name: "OLD_KEY" }] });
+  assert.deepEqual((await run(true)).calls, []);
+});
+
+test("a repository only maintainers can write to keeps its secrets", async () => {
+  const { runGh } = world({ outsider: false });
+  const calls = [];
+  const wrapped = async (args, options) => {
+    if (args.includes("DELETE")) calls.push(args.at(-1));
+    return runGh(args, options);
+  };
+  await lock({ config: config(), runGh: wrapped, log: quiet });
+  assert.deepEqual(calls, []);
 });
 
 test("a repository that only wants a token is counted, and does not fail the run without Administration", async () => {
@@ -91,7 +135,7 @@ test("a repository GitHub has blocked is skipped", async () => {
     if (args.at(-1).startsWith("repos/flisk-sh/app/collaborators")) throw Object.assign(new Error("gh"), { stderr: "gh: Repository access blocked (HTTP 403)" });
     return runGh(args, options);
   };
-  assert.deepEqual(await lock({ config: config(), runGh: blocked, log: quiet }), { open: [], locked: [], waiting: [] });
+  assert.deepEqual(await lock({ config: config(), runGh: blocked, log: quiet }), { open: [], locked: [], waiting: [], pruned: [] });
 });
 
 test("with Administration it locks, and only then counts the repository as locked", async () => {

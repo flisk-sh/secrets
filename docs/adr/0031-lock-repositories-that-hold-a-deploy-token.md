@@ -20,6 +20,9 @@ hand, which does not cover the next repository.
 - With "Administration: write" it also checks who can push the default branch, and fixes all of it, including for a
   repository that only wants a token. Discovery then gives a token to a repository proven locked, if its deploy job
   names an environment and every admin of it is a maintainer.
+- The same step removes a repository secret that no workflow of the repository reads, in a repository others can
+  write to (the owner chose this by rule, 2026-12-20): it can only be read from a branch. It never removes a name that
+  `targets.json` manages, and it skips a repository where a workflow passes all secrets on (`secrets: inherit`).
 - The token for this comes from the flisk-rotator App if it has Administration, else from the flisk-gel App. Both keys
   are in the `rotation` environment of this repository, which only `main` can use. The flisk-gel key is also copied into
   the repositories in `copy_to` of ADR-0024, which only maintainers can write to.
