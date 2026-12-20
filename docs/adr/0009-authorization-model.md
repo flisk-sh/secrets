@@ -80,7 +80,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 4. Permissions are the union of role permissions from those grants. Explicit `deny` rules remove permissions and always win.
 5. If the requested action is not in the permissions, deny. There is no fallback allow.
 6. For `reveal` and `delete`, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and the `prod` token scope (machines). Failure returns a distinct "step-up required" response.
-7. Write an audit record (principal, action, target, decision, rule id, time). It never contains a secret value.
+7. Write an audit record (`actor_ref` for the principal, ADR-0011; action, target, decision, rule id, time). It never contains a secret value.
 
 The evaluator is a pure function of (principal, grants, action, target, context), so it is unit-tested with a table of cases, including default-deny cases.
 

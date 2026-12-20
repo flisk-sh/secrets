@@ -53,7 +53,9 @@ Choose Option B, with one chain per vault. A per-vault chain keeps a global orde
 - Checkpoints (sequence number plus head hash, signed with a key held in Secrets Store, which is in open beta; it is a secret store, not a signing service: the Worker reads the value with `get()` and signs in-Worker with Web Crypto, so the key is not non-extractable (https://developers.cloudflare.com/secrets-store/integrations/workers/) [UNVERIFIED: no Secrets Store-native signing API found on the integration page, which documents only `get()`; absence of a feature is not provable from the docs]) are written every N entries or every T minutes to R2, under an R2 bucket lock rule (see above).
 - A published CLI command recomputes the chain over a range and checks it against checkpoints.
 
-Entry fields: `seq`, `ts` (server time, UTC), `actor` (principal id, token id, auth method), `action` (enum: read, write, reveal, rotate, grant, revoke, deny), `target` (secret id and name, never the value), `outcome` (allowed or denied, with a reason code), `request_id`, `prev_hash`, `hash`.
+Entry fields: `seq`, `ts` (server time, UTC), `actor_ref` (salted actor reference, see below), `auth_method`, `action` (enum: read, write, reveal, rotate, grant, revoke, deny), `target` (secret id and name, never the value), `origin_prefix` (network origin truncated to a prefix), `outcome` (allowed or denied, with a reason code), `request_id`, `prev_hash`, `hash`.
+
+Actor reference (C9 in `CONFLICTS-AND-OPEN-QUESTIONS.md`): the hashed entry never holds a principal id or token id. It holds `actor_ref`, an HMAC-SHA-256 of the principal id and token id under a secret random 256-bit key kept for that principal (the "salt"; it is never published). Each tenant Durable Object keeps an actor table outside the chain: one key per principal, and one row per principal and token with the principal id, token id and `actor_ref`. A verifier who can read the table recomputes each `actor_ref`, so an edited or moved row is detected while the key exists. Only vault owners and the auditor role can read the table, and each read is audited. Each account keeps a list of the tenant objects it has acted in. Account deletion (ADR-0018) deletes the principal's key and rows in each of them, and records the deletion under a system actor reference. The entries and the chain stay unchanged and still verify, but their `actor_ref` no longer resolves to the principal or token. This is pseudonymisation, not anonymisation: entries with one `actor_ref` stay linked to each other. Copies of the key in point-in-time recovery and exports (ADR-0013) remain until those expire. No entry is rewritten and no redaction record is needed. The full network origin, deleted after a short window, follows the same rule: it is kept in a side table outside the chain, and only `origin_prefix` is hashed.
 
 Hard rules:
 
@@ -62,7 +64,7 @@ Hard rules:
 - Logging is fail-closed for reveal, write, rotate and permission changes: if the entry cannot be committed, the operation does not complete.
 - For metadata reads, a failed audit write returns an error rather than silently succeeding.
 
-Privacy of the log: reading the log is itself audited. Access is limited to vault owners and an auditor role with read-only scope. Network origin is stored as a truncated prefix, and the full network origin is kept only for a short window.
+Privacy of the log: reading the log is itself audited. Access is limited to vault owners and an auditor role with read-only scope. Network origin is stored as `origin_prefix` in the entry, and the full network origin is kept outside the chain only for a short window.
 
 ## Consequences
 
@@ -84,6 +86,7 @@ Risks:
 - Canonical serialisation bugs cause false verification failures. Mitigation: a fixed JSON canonicalisation spec (RFC 8785 style) with shared test vectors.
 - A compromised checkpoint signing key allows forged checkpoints. Mitigation: key rotation and publication of public keys.
 - Log growth raises storage cost. Mitigation: the retention tiers below.
+- A lost actor table makes past entries unattributable. Mitigation: it is backed up with the rest of the tenant object (ADR-0013); a deleted key stays in those backups until they expire (ADR-0018).
 
 ## Retention
 
