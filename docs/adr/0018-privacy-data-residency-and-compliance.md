@@ -1,7 +1,7 @@
 # ADR-0018: Personal Data We Hold, Residency and Jurisdiction, Retention, Deletion, and What We Will Not Claim
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -17,7 +17,7 @@ Cloudflare capabilities assumed here, each to be confirmed before implementation
 
 - Know exactly which personal data we hold, and keep the inventory in the repository so it can be checked.
 - Collect the minimum. Anything not needed for auth, abuse control, or the audit trail is not stored.
-- Give the user a real deletion path that reaches backups, not only the live database.
+- Give the user a real deletion path that reaches backups at backup expiry, not only the live database.
 - Make no claim we cannot back with a test, a runbook, or a vendor document we have read.
 - Keep the operator burden low enough that one person can run it.
 
@@ -72,7 +72,7 @@ Concretely:
    - Backups: follow the retention in ADR-0013. A deleted record is removed from live storage at once and from backups when the backup expires. The notice says this.
 5. **Deletion on request.** A user can delete their account. The flow is:
    - Revoke all tokens and sessions immediately.
-   - Destroy the DEKs that wrap the user's secret values. With envelope encryption, this makes ciphertext in backups unreadable even before the backup expires. This is the main reason per-account DEKs are preferred in ADR-0004.
+   - Destroy every wrapped DEK of the account. ADR-0004 gives each secret version its own DEK, so this means deleting the wrapped-DEK rows of all the account's versions. There is no per-account key.
    - Delete the live rows for secrets, versions, token metadata, and identity.
    - Replace the actor ID in past audit entries with a tombstone value, and keep the action, timestamp, and resource ID so the security record stays meaningful. Whether this is enough for a given legal request is an open question.
    - Confirm deletion by email to the address on file, if one exists, and record the deletion request itself in the audit log.
@@ -94,7 +94,7 @@ Concretely:
 ### Good
 
 - The personal data inventory is short and checkable. Each item has a field, a purpose, and a deletion rule.
-- Deletion reaches the stored secret values through key destruction, not only through row deletion, which makes backup copies safe sooner.
+- Deletion destroys every wrapped DEK of the account, so no live copy of a secret value stays readable.
 - The "will not claim" list keeps marketing and the security notice honest.
 
 ### Bad

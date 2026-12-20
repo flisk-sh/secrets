@@ -58,6 +58,7 @@ Choose Option B. Details:
 - **AAD.** A canonical, versioned byte encoding of: format version, secret id, secret version number, `kid` and owner id. A distinct label (`"dek-wrap"` or `"value"`) is included per layer, so a wrapped DEK cannot be substituted for a value, or the reverse. Changing any bound field makes decryption fail.
 - **Storage record.** One D1 row per secret version: `{ v, kid, wrappedDek, dekIv, ciphertext, valueIv }`. The GCM tag is part of each ciphertext blob, not a separate column.
 - **Failure handling.** Any decryption or unwrap failure returns a generic error to the caller. Error logs carry the secret id and `kid` only, never bytes of key or plaintext.
+- **Account deletion.** Deleting an account destroys every wrapped DEK of that account. There is no per-account key layer and the record format does not change.
 - **Rotation.** Create a new KEK with a new `kid`. A background job decrypts each DEK with the old KEK and rewraps it under the new one, then updates `kid`. Value ciphertexts are not touched. The old KEK is retired only after no rows reference it.
 
 ## Consequences

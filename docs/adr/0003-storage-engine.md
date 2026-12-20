@@ -1,7 +1,7 @@
 # ADR-0003: Where ciphertext and metadata live (Durable Objects vs D1 vs KV vs R2)
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -64,7 +64,7 @@ Cloudflare offers four candidate homes: Durable Objects (DO) with their SQLite-b
 
 ## Decision Outcome
 
-Choose **Option A**: one Durable Object per tenant vault, using its SQLite-backed storage, holds ciphertext, per-secret metadata, version history, and the tenant's local audit events. Each record is encrypted with a per-tenant data key before it is written; the storage layer never sees plaintext. Plaintext secret values are never written to logs, audit events, or snapshots, and are returned only to an authorized caller on an explicit read; no logging or response path returns plaintext by default.
+Choose **Option A**: one Durable Object per tenant vault, using its SQLite-backed storage, holds ciphertext, per-secret metadata, version history, and the tenant's local audit events. Each secret version is encrypted with its own data key (DEK), wrapped by the KEK, as ADR-0004 defines, before it is written; the storage layer never sees plaintext. Plaintext secret values are never written to logs, audit events, or snapshots, and are returned only to an authorized caller on an explicit read; no logging or response path returns plaintext by default.
 
 Reasons:
 
@@ -104,7 +104,7 @@ Snapshots to R2 run on a schedule and are themselves encrypted with a key that i
 
 - Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? (DO SQLite point-in-time recovery to any point in the last 30 days exists, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/; no plan restriction is documented on the storage API or pricing pages)
 - What is the maximum secret size we accept, and does it keep each object well inside storage limits? (see 8 MB row limit, https://developers.cloudflare.com/durable-objects/platform/limits/)
-- Where do the per-tenant data keys live, and does a Secrets Store binding or a separate key service hold the master key? (See the key-management ADR.)
+- Where does the KEK live, and does a Secrets Store binding or a separate key service hold it? Wrapped DEKs are stored with each version (ADR-0004). (See the key-management ADR.)
 - How do cross-tenant admin listings work without weakening isolation?
 - Do we shard a single tenant across multiple objects when a vault grows, and if so, how is version ordering kept?
 
