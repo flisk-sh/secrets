@@ -11,7 +11,12 @@
 // With ADMIN_TOKEN (an App token with "Administration: write": flisk-gel has it) it fixes what it finds. Without it, it checks
 // 1 and 2, and says that 3 is not checked. The log of this job is public: it prints counts, not repository names.
 //
+// It also removes a repository secret that no workflow of the repository reads, in a repository others can write to:
+// such a secret only waits to be read from a branch. It never touches one the rotator manages, and it leaves a
+// repository alone when a workflow passes all its secrets on (`secrets: inherit`) because then nothing is certain.
+//
 //   node rotator/lock.mjs [--names]     --names also says which repository and what, for a run on your own machine
+//   LOCK_DRY_RUN=1 node rotator/lock.mjs --names     changes nothing, and lists the secrets it would remove
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -75,6 +80,19 @@ export async function unsafeToStore({ runGh, target, trustWritersOf }) {
   const { default_branch: branch } = await reader(runGh).json(`repos/${target.repo}`);
   if (await onlyDefaultBranch(runGh, target.repo, target.environment, branch)) return "";
   return `${why}, and the environment ${target.environment} is not limited to ${branch}`;
+}
+
+/** Secret names that rotator/targets.json manages anywhere; they are never removed. */
+export function managedNames(config) {
+  const text = JSON.stringify(config);
+  return new Set([...text.matchAll(/"(?:secret|app_id_secret|key_secret|worker_secret|cloudflare_secret)"\s*:\s*"([A-Z][A-Z0-9_]*)"/g)].map((m) => m[1]));
+}
+
+/** The repository secrets no workflow reads. Empty when a workflow passes on all secrets, so nothing can be known. */
+export function unusedSecrets({ names, workflows, keep }) {
+  const all = workflows.join("\n");
+  if (/secrets:\s*inherit|toJSON\(\s*secrets|fromJSON\(\s*secrets|\bsecrets\s*\[/.test(all)) return [];
+  return names.filter((name) => !keep.has(name) && !new RegExp(`\\bsecrets\\.${name}\\b`).test(all));
 }
 
 /** What one repository lacks. `admin` is runGh with Administration, or null. */
@@ -160,7 +178,7 @@ async function fix({ admin, repo, branch, found, maintainers }) {
  * Checks, and with `admin` fixes, every repository that others can write to. Returns { open, locked }: the repositories
  * that still lack something, and those proven locked in full, which discovery may then give a token to.
  */
-export async function lock({ config, runGh, admin = null, home = "flisk-sh/secrets", log = console.log }) {
+export async function lock({ config, runGh, admin = null, home = "flisk-sh/secrets", log = console.log, dryRun = false }) {
   const { org, trust_writers_of: trustWritersOf, cloudflare_secret: secret } = config.discover;
   const { all, maybe } = reader(runGh);
   const maintainers = new Set((await people(runGh, trustWritersOf)).writers);
@@ -169,17 +187,25 @@ export async function lock({ config, runGh, admin = null, home = "flisk-sh/secre
   const open = [];
   const locked = [];
   const waiting = [];
+  const pruned = [];
+  const keep = managedNames(config);
   let passed = 0;
   for (const { full_name: repo, default_branch: branch } of repos) {
     try {
       const who = await people(runGh, repo);
       if (who.writers.every((login) => maintainers.has(login))) continue;
 
-      const workflows = [];
+      const everyWorkflow = [];
       for (const file of (await maybe(`repos/${repo}/contents/.github/workflows`)) ?? []) {
         if (!/\.ya?ml$/.test(file.name)) continue;
-        const text = await runGh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${file.path}`]);
-        if (text.includes(`secrets.${secret}`)) workflows.push(text);
+        everyWorkflow.push(await runGh(["api", "-H", "Accept: application/vnd.github.raw", `repos/${repo}/contents/${file.path}`]));
+      }
+      const workflows = everyWorkflow.filter((text) => text.includes(`secrets.${secret}`));
+
+      const held = (await all(`repos/${repo}/actions/secrets`, (page) => page.secrets)).map((s) => s.name);
+      for (const name of unusedSecrets({ names: held, workflows: everyWorkflow, keep })) {
+        if (!dryRun) await runGh(["api", "-X", "DELETE", `repos/${repo}/actions/secrets/${name}`]);
+        pruned.push({ repo, name });
       }
       const explicit = config.targets.filter((t) => t.enabled && t.repo === repo && t.secret === secret);
       if (!workflows.length && !explicit.length) continue;
@@ -207,14 +233,17 @@ export async function lock({ config, runGh, admin = null, home = "flisk-sh/secre
     }
   }
   log(`lock: repositories others can write to, with the deploy token: ${passed} locked, ${open.length} not locked, ${waiting.length} want a token and are not locked yet`);
+  log(`lock: ${dryRun ? "would remove" : "removed"} ${pruned.length} repository secrets that no workflow reads, in repositories others can write to`);
   log(admin ? "lock: Administration is granted, so what was missing was added" : "lock: the merge limit of the default branch is not checked, and nothing is fixed: no App token with Administration");
-  return { open, locked, waiting };
+  return { open, locked, waiting, pruned };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
   const admin = process.env.ADMIN_TOKEN ? ghWith(process.env.ADMIN_TOKEN) : null;
-  const { open, locked, waiting } = await lock({ config, runGh: ghWith(), admin, home: process.env.GITHUB_REPOSITORY || "flisk-sh/secrets" });
+  const dryRun = process.env.LOCK_DRY_RUN === "1";
+  const { open, locked, waiting, pruned } = await lock({ config, runGh: ghWith(), admin, home: process.env.GITHUB_REPOSITORY || "flisk-sh/secrets", dryRun });
+  if (process.argv.includes("--names")) for (const p of pruned) console.log(`${p.repo}: ${dryRun ? "would remove" : "removed"} the secret ${p.name}`);
   if (process.argv.includes("--names")) for (const o of [...open, ...waiting]) console.log(`${o.repo}: ${o.found.join(", ")}`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `locked=${locked.join(",")}\n`);
   if (open.length) {
