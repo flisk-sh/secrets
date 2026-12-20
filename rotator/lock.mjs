@@ -13,7 +13,7 @@
 //
 //   node rotator/lock.mjs [--names]     --names also says which repository and what, for a run on your own machine
 import { execFileSync } from "node:child_process";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { environmentsOf } from "./discover.mjs";
 
@@ -21,9 +21,12 @@ export const GEL_APP = "flisk-gel";
 export const PREFIXES = ["claude", "gel", "release", "bot"];
 export const RULESET = "Maintainers push self-merging branches";
 
+// A fixed path, so nothing put earlier in PATH can stand in for it and read the token.
+const GH = process.env.GH_PATH ?? ["/usr/bin/gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh"].find((path) => existsSync(path));
+
 /** `gh` with the given token; the default is the one in GH_TOKEN. */
 export const ghWith = (token) => async (args, { input } = {}) =>
-  execFileSync("gh", args, { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024, env: token ? { ...process.env, GH_TOKEN: token } : process.env });
+  execFileSync(GH, args, { timeout: 60_000, encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024, env: token ? { ...process.env, GH_TOKEN: token } : process.env });
 
 const missing = (error) => /HTTP 404/.test(error.stderr ?? "");
 
@@ -47,7 +50,7 @@ function reader(runGh) {
 /** Logins, lowercase, of the people who can push to the repository; `admins` of them. */
 async function people(runGh, repo) {
   const list = await reader(runGh).all(`repos/${repo}/collaborators?affiliation=all`);
-  const logins = (test) => list.filter(test).map((c) => c.login.toLowerCase());
+  const logins = (test) => list.filter((c) => test(c)).map((c) => c.login.toLowerCase());
   return { writers: logins((c) => c.permissions?.push), admins: logins((c) => c.permissions?.admin) };
 }
 
