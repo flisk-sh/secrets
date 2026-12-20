@@ -100,8 +100,12 @@ async function pool(items, limit, work) {
   return out;
 }
 
-/** The read-only GitHub calls that discovery and the secret grants (ADR-0030) share. */
-export function reader(runGh) {
+/**
+ * Reads the organization and adds what it finds to `config` (a copy owned by the rotator): new deploy targets, new
+ * copy_to repositories of the github_app entry, and new servers of the probe_keys entry. Returns what it added.
+ */
+export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets" }) {
+  const d = config.discover;
   const notFound = (error) => /HTTP 404/.test(error.stderr ?? "");
   const json = async (path) => JSON.parse(await runGh(["api", path]));
   const raw = async (path) => {
@@ -122,16 +126,6 @@ export function reader(runGh) {
   };
   const writers = async (repo) =>
     new Set((await all(`repos/${repo}/collaborators?affiliation=all`)).filter((c) => c.permissions?.push).map((c) => c.login.toLowerCase()));
-  return { notFound, json, raw, all, writers };
-}
-
-/**
- * Reads the organization and adds what it finds to `config` (a copy owned by the rotator): new deploy targets, new
- * copy_to repositories of the github_app entry, and new servers of the probe_keys entry. Returns what it added.
- */
-export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets" }) {
-  const d = config.discover;
-  const { notFound, json, raw, all, writers } = reader(runGh);
 
   const trusted = await writers(d.trust_writers_of);
   const trustCache = new Map();
