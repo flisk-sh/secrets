@@ -1,7 +1,7 @@
 # ADR-0015: CLI and SDK, Local Env-Var Injection, and Browser Integration
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -99,7 +99,7 @@ We choose **Option B**, with Option C and Option D rejected.
 - What is the default browser token lifetime, and should it be user-configurable? Proposed: fixed at a few minutes, with no override.
 - Do we ship a Python SDK in the first release, or only TypeScript and the CLI?
 - How does the browser prove to secrets that a request came from the Flisk browser and not from another app running as the same user? Candidate: a Flisk Account client ID plus a device-bound key, to be decided with ADR-0007.
-- Should `get --reveal` require a fresh human re-authentication (for example a passkey prompt) every time?
+- Should `get --reveal` ask for a new passkey prompt every time, or may one step-up cover several reveals within the 5-minute window (ADR-0007 currently scopes a grant to one action)? Step-up itself is always required for reveal.
 
 ## References
 

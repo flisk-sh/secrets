@@ -21,6 +21,7 @@ Resolution: clarify that break-glass shares exist only to recover the KEK in a d
 
 **C6. Step-up scope (ADR-0007, 0009, 0010).** ADR-0007: step-up for reveal and delete everywhere. ADR-0009: step-up only for reveal and write on protected environments. ADR-0010: step-up for reveal "if available".
 Resolution: ADR-0007 is the floor (reveal and delete always); ADR-0009 adds write on protected environments. Update 0009 and 0010 wording.
+Decided: recommended resolution / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C7. Machine permission model (ADR-0008, 0009, 0010, 0012, 0015).** ADR-0008 scopes are project + secret selector (name or prefix) + environment + actions (read, write, list). ADR-0009 says machines hold only reader or editor and grants are never per secret in v1. ADR-0010 adds `secrets:reveal`; ADR-0012 adds `current`-only; ADR-0015 adds origin scoping.
 Resolution: one vocabulary: resource (project, environment, optional prefix), actions (list, read, reveal, write), constraints (version=current, origin). Decide whether `read` equals `reveal`. Keep prefix selectors for CI and amend ADR-0009.
