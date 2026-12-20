@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { customDomain, deriveTargets, discover, environmentsOf, routeHosts, workerName } from "./discover.mjs";
+import { configDirs, customDomain, deriveTargets, discover, environmentsOf, routeHosts, workerName } from "./discover.mjs";
 import { cloudflare, createRotator, validateConfig } from "./rotate.mjs";
 
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
@@ -241,4 +241,18 @@ test("a repository that gets the App key in an environment is not added again as
   config.githubApps[0].copy_to.push({ repo: "o/fixer", environment: "release" });
   await discover({ config, runGh, zoneNames: ZONES, log: () => {}, home: "o/secrets" });
   assert.deepEqual(config.githubApps[0].copy_to, ["o/gel", { repo: "o/fixer", environment: "release" }]);
+});
+
+test("a Worker in a folder is found through the directory its deploy workflow names", async () => {
+  const sub = (dir) => `jobs:\n  deploy:\n    uses: o/.github/.github/workflows/deploy-worker.yml@main\n    with:\n      url: https://sub.flisk.si\n      directory: ${dir}\n    secrets:\n      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}\n`;
+  const files = {
+    "o/sub": { ".github/workflows/deploy.yml": sub("services/app/web"), "services/app/web/wrangler.toml": `name = "sub"\nroutes = [{ pattern = "sub.flisk.si", custom_domain = true }]` },
+    "o/escape": { ".github/workflows/deploy.yml": sub("../other"), "../other/wrangler.toml": `name = "escape"` },
+  };
+  const { runGh } = org({ repos: [repo("sub"), repo("escape")], files, writers: { "o/gel": ["admin"] } });
+  const logs = [];
+  const added = await discover({ config: baseConfig(), runGh, zoneNames: ZONES, log: (l) => logs.push(l), home: "o/secrets" });
+  assert.deepEqual(added.targets.map((t) => [t.id, t.repo, t.zones]), [["sub", "o/sub", ["flisk.si"]]]);
+  assert.match(logs.join("\n"), /o\/escape reads CLOUDFLARE_API_TOKEN but has no Wrangler config/);
+  assert.deepEqual(configDirs(["      directory: ./a/b/ # c", "directory: /abs", "directory: x/../y"]), ["a/b"]);
 });

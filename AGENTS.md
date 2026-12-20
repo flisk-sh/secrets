@@ -8,7 +8,7 @@ Do not ask a person for a token or a key, do not paste one anywhere, and usually
 
 | Your repository has | It gets |
 | --- | --- |
-| A Wrangler config at its root, and a workflow that reads `secrets.CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_API_TOKEN`, with the permissions the Wrangler config needs (table below), in the GitHub environment the deploy job names |
+| A Wrangler config at its root, or in the `directory:` its deploy workflow passes to `deploy-worker.yml`, and a workflow that reads `secrets.CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_API_TOKEN`, with the permissions the Wrangler config needs (table below), in the GitHub environment the deploy job names |
 | A workflow that reads `secrets.GEL_APP_ID` | `GEL_APP_ID` and `GEL_APP_PRIVATE_KEY` of the flisk-gel App |
 | Code that reads `GEL_PROBE_KEY` | A probe key in its Worker, and GEL gets the same one for its URL: the `streamable-http` remote in `server.json`, else `https://<custom domain>/mcp` |
 
