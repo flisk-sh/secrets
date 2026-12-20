@@ -20,6 +20,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { discover } from "./discover.mjs";
+import { unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -346,6 +347,9 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
   }
 
   async function replace(target) {
+    // Never where a person outside the maintainers could read it (ADR-0031).
+    const unsafe = config.discover ? await unsafeToStore({ runGh, target, trustWritersOf: config.discover.trust_writers_of }) : "";
+    if (unsafe) throw new Error(`the token was not stored: ${unsafe}`);
     const id = await accountOf();
     const result = await createToken(target, config.expiresAfterDays * DAY);
     try {
