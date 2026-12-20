@@ -28,7 +28,11 @@ export async function grant({ org, trustRepo, runGh, log }) {
   for (const repo of repos) {
     let files = [];
     try { files = await json([`repos/${repo.full_name}/contents/.github/workflows`]); }
-    catch (e) { if (!/404|Not Found/.test(String(e.stderr ?? e.message))) throw e; }
+    catch (e) {
+      const why = String(e.stderr ?? e.message);
+      if (/Repository access blocked/.test(why)) log(`grants: ${repo.full_name} is blocked by GitHub: skipped`);
+      else if (!/404|Not Found/.test(why)) throw e;
+    }
     const texts = [];
     for (const f of files.filter((x) => x.type === "file" && /\.ya?ml$/.test(x.name))) {
       texts.push(Buffer.from((await json([`repos/${repo.full_name}/contents/${f.path}`])).content, "base64").toString("utf8"));
@@ -52,7 +56,8 @@ export async function grant({ org, trustRepo, runGh, log }) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { discover } = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
-  const runGh = async (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
+  const runGh = async (args) => execFileSync("/usr/bin/gh", args, // a fixed path, never one found through PATH
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
   const added = await grant({ org: discover.org, trustRepo: discover.trust_writers_of, runGh, log: (m) => process.stdout.write(`${m}\n`) });
   process.stdout.write(`grants: ${added.length} added\n`);
 }

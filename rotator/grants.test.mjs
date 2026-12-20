@@ -23,8 +23,9 @@ function fake() {
     let m;
     if ((m = path.match(/^repos\/(o\/\w+)\/collaborators/))) return pages((people[m[1]] ?? []).map((login) => ({ login, permissions: { push: true } })));
     if (path.startsWith("orgs/o/actions/secrets?")) return pages({ secrets: [{ name: "NPM_TOKEN", visibility: "selected" }, { name: "ACCOUNT", visibility: "all" }] });
-    if (path.startsWith("orgs/o/repos")) return pages([repo("ours"), repo("shared"), repo("has"), repo("quiet"), repo("fork", { fork: true })]);
+    if (path.startsWith("orgs/o/repos")) return pages([repo("ours"), repo("shared"), repo("has"), repo("quiet"), repo("blocked"), repo("fork", { fork: true })]);
     if (path.startsWith("orgs/o/actions/secrets/NPM_TOKEN/repositories")) return pages({ repositories: [{ full_name: "o/has" }] });
+    if (path.startsWith("repos/o/blocked/contents")) throw Object.assign(new Error("x"), { stderr: "gh: Repository access blocked (HTTP 403)" });
     if ((m = path.match(/^repos\/(o\/\w+)\/contents\/\.github\/workflows$/))) return JSON.stringify([{ type: "file", name: "a.yml", path: ".github/workflows/a.yml" }]);
     if ((m = path.match(/^repos\/(o\/\w+)\/contents\//))) return JSON.stringify({ content: Buffer.from(files[m[1]]).toString("base64") });
     throw new Error(`unexpected ${path}`);
@@ -38,6 +39,7 @@ test("grant adds only a trusted repository that reads the secret and lacks it", 
   const added = await grant({ org: "o", trustRepo: "o/gel", runGh, log: (l) => logs.push(l) });
   assert.deepEqual(added, [["o/ours", "NPM_TOKEN"]]);
   assert.deepEqual(puts, ["orgs/o/actions/secrets/NPM_TOKEN/repositories/4"]);
+  assert.match(logs.join("\n"), /o\/blocked is blocked by GitHub/);
   assert.match(logs.join("\n"), /o\/shared reads NPM_TOKEN but 1 people/);
 });
 
