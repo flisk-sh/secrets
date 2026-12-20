@@ -354,6 +354,113 @@
       "zones": [
         "flisk.si"
       ]
+    },
+    {
+      "id": "flisk-si-edge",
+      "enabled": true,
+      "repo": "flisk-sh/flisk.si",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "fliskos-site",
+      "enabled": true,
+      "repo": "flisk-sh/fliskos",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "helpdock-site",
+      "enabled": true,
+      "repo": "flisk-sh/helpdock",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "pages-workers",
+      "enabled": true,
+      "repo": "flisk-sh/pages",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "run-my-agents-site",
+      "enabled": true,
+      "repo": "flisk-sh/run-my-agents",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
+      "id": "website-apex",
+      "enabled": true,
+      "repo": "flisk-sh/website",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.sh"
+      ]
+    },
+    {
+      "id": "grow-site",
+      "enabled": true,
+      "repo": "flisk-sh/grow",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read",
+        "D1 Write"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     }
   ],
   "githubApps": [
