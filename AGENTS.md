@@ -114,7 +114,7 @@ jobs:
 
 ### Your repository needs to write to other repos: use the gel-app target
 
-Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write; actions and metadata read; installed on all repositories. It has no `administration` permission, and none will be added.
+Do not make a personal access token, and do not ask for one. flisk-sh has one GitHub App for writes across its repositories, `flisk-gel` ([ADR-0024](docs/adr/0024-github-app-for-gel-writes.md)): contents, pull requests, workflows and checks write; actions and metadata read, and administration write (the owner chose this on 2026-12-20, so GEL can lock repositories); installed on all repositories. `rotator/targets.json` declares it; an App that has it undeclared turns the run red.
 
 1. Read `secrets.GEL_APP_ID` and `secrets.GEL_APP_PRIVATE_KEY` in your workflow. Discovery then copies both to your repository as Actions secrets, under the rules above, within three hours. A repository it does not trust goes into `copy_to` of `gel-app` in [`rotator/targets.json`](rotator/targets.json), by pull request; say why it needs to write to other repositories. That merge copies them at once.
 2. Nothing to start by hand.

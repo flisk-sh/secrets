@@ -105,7 +105,7 @@ setTimeout(() => { console.error("No answer from GitHub in 15 minutes."); proces
 
 make_app flisk-gel GEL_APP_ID GEL_APP_PRIVATE_KEY https://github.com/flisk-sh/gel \
   "GEL: opens and merges fix pull requests in flisk-sh repositories. See flisk-sh/secrets ADR-0024." \
-  '{"contents":"write","pull_requests":"write","workflows":"write","checks":"write","actions":"read","metadata":"read"}'
+  '{"contents":"write","pull_requests":"write","workflows":"write","checks":"write","actions":"read","metadata":"read","administration":"write"}'
 make_app flisk-rotator ROTATOR_APP_ID ROTATOR_APP_PRIVATE_KEY https://github.com/flisk-sh/secrets \
   "Stores the deploy tokens and App keys of flisk-sh/secrets as Actions secrets. See ADR-0024." \
   '{"secrets":"write","environments":"write","metadata":"read"}'

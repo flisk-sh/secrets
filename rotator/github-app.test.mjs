@@ -13,7 +13,7 @@ const { privateKey: KEY, publicKey } = generateKeyPairSync("rsa", {
   privateKeyEncoding: { type: "pkcs1", format: "pem" },
   publicKeyEncoding: { type: "spki", format: "pem" },
 });
-const DECLARED = { contents: "write", pull_requests: "write", workflows: "write", checks: "write", actions: "read", metadata: "read" };
+const DECLARED = { contents: "write", pull_requests: "write", workflows: "write", checks: "write", actions: "read", metadata: "read", administration: "write" };
 const app = (over = {}) => ({
   id: "gel-app",
   kind: "github-app",
@@ -120,9 +120,11 @@ test("an installation with fewer permissions than declared makes the run red", a
   assert.match(w.state.logs.at(-1), /fewer permissions than targets.json declares: workflows: read \(needs write\), checks: none \(needs write\)/);
   assert.equal(w.state.minted.length, 0, "no token is made with a broken installation");
 
-  const admin = world({ granted: { ...DECLARED, administration: "write" } });
+  // Administration nobody declared in targets.json is still caught.
+  const { administration, ...plain } = DECLARED;
+  const admin = world({ entry: { ...app(), permissions: plain }, granted: DECLARED });
   await assert.rejects(admin.run(), /failed: gel-app/);
-  assert.match(admin.state.logs.at(-1), /administration permission/);
+  assert.match(admin.state.logs.at(-1), /administration permission, which targets.json does not declare/);
 
   assert.deepEqual(weakerPermissions({ contents: "read" }, { contents: "write" }), [], "more than declared is enough");
 });
@@ -179,7 +181,7 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   assert.deepEqual(rotatorApp.copy_to, [], "the rotator's key stays in this repository");
   assert.ok(!Object.keys(gel.permissions).includes("secrets"), "GEL's App cannot write secrets");
   const bad = (over) => () => validateConfig({ ...real, githubApps: [{ ...gel, ...over }] });
-  assert.throws(bad({ permissions: { ...DECLARED, administration: "read" } }), /must not ask for the administration/);
+  assert.doesNotThrow(bad({ permissions: { ...DECLARED, administration: "read" } }), "declared administration is allowed");
   assert.throws(bad({ kind: "cloudflare" }), /needs kind: "github-app"/);
   assert.throws(bad({ must_reach: "flisk-sh" }), /must_reach as org/);
   assert.throws(bad({ copyTo: [] }), /unknown field "copyTo"/);

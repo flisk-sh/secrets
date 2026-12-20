@@ -99,8 +99,7 @@ export function validateConfig(config) {
     if (!/^org:[\w.-]+$/.test(a.must_reach ?? "")) problems.push(`"${a.id}" needs must_reach as org:<name>`);
     const permissions = Object.entries(a.permissions ?? {});
     if (!permissions.length || !permissions.every(([k, v]) => /^[a-z_]+$/.test(k) && LEVELS.includes(v))) problems.push(`"${a.id}" needs permissions as { name: "read" | "write" }`);
-    // ADR-0024: the App that writes to every repository must not be able to change their settings or delete them.
-    if (a.permissions?.administration) problems.push(`"${a.id}" must not ask for the administration permission`);
+    // Administration is allowed only where this file declares it, so a grant nobody wrote down is still caught (ADR-0024).
   }
   for (const p of config.mcpProbeKeys ?? []) {
     unknown(p, PROBE_KEYS, `"${p.id}"`);
@@ -482,7 +481,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (installation.suspended_at) throw new Error(`the App is suspended on ${org}. Unsuspend it in the organization settings`);
     const weaker = weakerPermissions(entry.permissions, installation.permissions);
     if (weaker.length) throw new Error(`the installation has fewer permissions than targets.json declares: ${weaker.join(", ")}. Accept the new permissions in the organization settings`);
-    if (installation.permissions?.administration) throw new Error("the installation has the administration permission, which ADR-0024 forbids. Remove it from the App");
+    if (installation.permissions?.administration && !entry.permissions.administration) throw new Error("the installation has the administration permission, which targets.json does not declare. If it is on purpose, declare it there and say why in ADR-0024");
     const { token } = await github(`/app/installations/${installation.id}/access_tokens`, { method: "POST", as: jwt });
     try {
       const covered = new Set((await githubAll("/installation/repositories", token, (page) => page.repositories)).map((r) => r.full_name.toLowerCase()));

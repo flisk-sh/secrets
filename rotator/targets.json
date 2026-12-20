@@ -485,7 +485,8 @@
         "workflows": "write",
         "checks": "write",
         "actions": "read",
-        "metadata": "read"
+        "metadata": "read",
+        "administration": "write"
       }
     },
     {
