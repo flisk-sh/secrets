@@ -36,6 +36,7 @@ jobs:
       actions: write # only for the keep-alive step
     env:
       HAS_ROTATOR_APP: ${{ secrets.ROTATOR_APP_ID != '' && secrets.ROTATOR_APP_PRIVATE_KEY != '' }}
+      HAS_GEL_APP: ${{ secrets.GEL_APP_ID != '' && secrets.GEL_APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -73,7 +74,7 @@ jobs:
           permission-metadata: read
       - name: Token of the flisk-gel App that may lock repositories
         id: admin-gel
-        if: steps.admin.outputs.token == '' && secrets.GEL_APP_ID != '' && secrets.GEL_APP_PRIVATE_KEY != ''
+        if: steps.admin.outputs.token == '' && env.HAS_GEL_APP == 'true'
         continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
