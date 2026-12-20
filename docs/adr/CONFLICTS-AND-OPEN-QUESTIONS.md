@@ -12,6 +12,7 @@ Resolution: keep ADR-0004 (per-version DEK) and fix ADR-0003 wording. For deleti
 
 **C3. Record schema (ADR-0004, 0005, 0012).** ADR-0004: `{v, kekId, wrappedDek, dekIv, ciphertext, valueIv}`. ADR-0012: `ciphertext, nonce, key_id`, with no wrapped DEK or second IV. Names differ (`kekId`, `kid`, `key_id`).
 Resolution: ADR-0004 owns the format; ADR-0012 should reference it. Standardise on `kid`.
+Decided: recommended resolution / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C4. Encryption mode vs sharing, export, reminders (ADR-0006, 0008, 0009, 0010, 0013).** Zero-knowledge vaults have no server-held key, yet sharing, machine tokens, server-side export re-encryption and reveal assume the server can decrypt. ADR-0008 only says ZK tokens fetch ciphertext.
 Resolution: state per feature whether it works in ZK mode. Recommended v1: ZK vaults are single-owner, no machine plaintext, export is client-produced, and sharing needs a key-release ADR before it is offered.

@@ -4,7 +4,7 @@
 
 Proposed
 
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -51,14 +51,14 @@ Each secret version gets a fresh random 256-bit DEK. The DEK encrypts the value.
 
 Choose Option B. Details:
 
-- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kekId`.
+- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kid`.
 - **DEK.** A 256-bit key from `crypto.getRandomValues`, generated per secret version and used for that version only. It exists in plaintext only in request memory.
 - **Algorithm.** AES-256-GCM through `crypto.subtle` (WebCrypto), with the default 128-bit authentication tag. The same primitive wraps the DEK, so the audit surface stays small.
 - **Nonces.** A fresh random 96-bit IV for every encryption, from `crypto.getRandomValues`. Two IVs per version: one for the DEK wrap, one for the value. NIST SP 800-38D limits random-IV use to about 2^32 invocations per key. Every DEK wrap is a KEK invocation, so the service tracks a KEK usage counter and forces a KEK rotation well before that bound. Setting the threshold is an open question below.
-- **AAD.** A canonical, versioned byte encoding of: format version, secret id, secret version number, `kekId` and owner id. A distinct label (`"dek-wrap"` or `"value"`) is included per layer, so a wrapped DEK cannot be substituted for a value, or the reverse. Changing any bound field makes decryption fail.
-- **Storage record.** One D1 row per secret version: `{ v, kekId, wrappedDek, dekIv, ciphertext, valueIv }`. The GCM tag is part of each ciphertext blob, not a separate column.
-- **Failure handling.** Any decryption or unwrap failure returns a generic error to the caller. Error logs carry the secret id and `kekId` only, never bytes of key or plaintext.
-- **Rotation.** Create a new KEK with a new `kekId`. A background job decrypts each DEK with the old KEK and rewraps it under the new one, then updates `kekId`. Value ciphertexts are not touched. The old KEK is retired only after no rows reference it.
+- **AAD.** A canonical, versioned byte encoding of: format version, secret id, secret version number, `kid` and owner id. A distinct label (`"dek-wrap"` or `"value"`) is included per layer, so a wrapped DEK cannot be substituted for a value, or the reverse. Changing any bound field makes decryption fail.
+- **Storage record.** One D1 row per secret version: `{ v, kid, wrappedDek, dekIv, ciphertext, valueIv }`. The GCM tag is part of each ciphertext blob, not a separate column.
+- **Failure handling.** Any decryption or unwrap failure returns a generic error to the caller. Error logs carry the secret id and `kid` only, never bytes of key or plaintext.
+- **Rotation.** Create a new KEK with a new `kid`. A background job decrypts each DEK with the old KEK and rewraps it under the new one, then updates `kid`. Value ciphertexts are not touched. The old KEK is retired only after no rows reference it.
 
 ## Consequences
 
