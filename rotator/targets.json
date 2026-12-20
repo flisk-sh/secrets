@@ -56,6 +56,7 @@
       "id": "chat",
       "enabled": true,
       "repo": "flisk-sh/chat",
+      "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": [
         "Workers Scripts Write",
@@ -119,6 +120,7 @@
       "id": "control-site",
       "enabled": true,
       "repo": "flisk-sh/control",
+      "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": [
         "Workers Scripts Write",
