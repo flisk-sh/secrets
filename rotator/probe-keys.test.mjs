@@ -107,7 +107,10 @@ test("targets.json declares gel-probe-keys and analytics, and bad entries are re
   const [probe] = real.mcpProbeKeys;
   assert.deepEqual(probe, {
     id: "gel-probe-keys",
-    servers: [{ url: "https://analytics.flisk.si/mcp", worker: "analytics", worker_secret: "GEL_PROBE_KEY" }],
+    servers: [
+      { url: "https://analytics.flisk.si/mcp", worker: "analytics", worker_secret: "GEL_PROBE_KEY" },
+      { url: "https://fleet.flisk.si/mcp", worker: "fleet", worker_secret: "GEL_PROBE_KEY" },
+    ],
     copy_to: [{ repo: "flisk-sh/gel", secret: "GEL_MCP_KEYS" }],
   });
   const analytics = real.targets.find((t) => t.id === "analytics");
