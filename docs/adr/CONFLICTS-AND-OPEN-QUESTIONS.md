@@ -41,6 +41,7 @@ Resolution: export is owner-only, step-up gated, rate limited and audited; state
 
 **C12. Naming (ADR-0004, 0005, 0012, 0015, 0017).** The project was renamed from keys-vault to secrets, so the CLI name is now `secrets` everywhere; the identifiers `kekId`, `kid` and `key_id` are still inconsistent across the ADRs and need one name.
 Resolution: pick one binary name and one key id name when the data model is settled.
+Decided: binary `secrets`, key id `kid` (done in #65) / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C13. Stale cross-references (ADR-0001, 0002, 0019).** They call later ADRs "planned" or "not reviewed". Update after acceptance; low priority.
 
