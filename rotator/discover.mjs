@@ -3,7 +3,8 @@
 // everyone who can push to it can already push to `trust_writers_of`: a member who creates a repository cannot use it to
 // get a deploy token or GEL's key. What it finds is added to the run in memory; targets.json is never rewritten.
 //
-//   Deploy token        a workflow reads secrets.<cloudflare_secret> and the repository has a Wrangler config at its root
+//   Deploy token        a workflow reads secrets.<cloudflare_secret> and the repository has a Wrangler config at its root,
+//                       or in the `directory:` its deploy workflow passes to deploy-worker.yml
 //   GitHub App secrets  a workflow reads secrets.<app_id_secret of the github_app entry>
 //   Probe key           the code mentions <probe_keys.worker_secret>; the URL comes from server.json or the custom domain
 
@@ -110,6 +111,28 @@ export const copyTargets = (entry) => (entry.copy_to ?? []).map((c) => (typeof c
  * Reads the organization and adds what it finds to `config` (a copy owned by the rotator): new deploy targets, new
  * copy_to repositories of the github_app entry, and new servers of the probe_keys entry. Returns what it added.
  */
+/**
+ * Folders a deploy workflow names for its Wrangler config: the `directory:` input of the shared deploy-worker.yml.
+ * Relative paths only, no `..`, so a workflow cannot point discovery outside its own repository.
+ */
+export function configDirs(workflows) {
+  const dirs = new Set();
+  for (const w of workflows) {
+    for (const line of w.split("\n")) {
+      const text = line.trim();
+      if (!text.startsWith("directory:")) continue;
+      // The value, without a trailing comment, quotes, a leading ./ or trailing slashes. Plain string steps, no backtracking.
+      let dir = text.slice("directory:".length).split("#")[0].trim();
+      if (dir.startsWith('"') || dir.startsWith("'")) dir = dir.slice(1);
+      if (dir.endsWith('"') || dir.endsWith("'")) dir = dir.slice(0, -1);
+      if (dir.startsWith("./")) dir = dir.slice(2);
+      while (dir.endsWith("/")) dir = dir.slice(0, -1);
+      if (/^[\w./-]+$/.test(dir) && !dir.startsWith("/") && !dir.split("/").includes("..")) dirs.add(dir);
+    }
+  }
+  return [...dirs];
+}
+
 export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets", locked = (process.env.LOCKED_REPOS ?? "").split(",") }) {
   // Repositories lock.mjs proved locked this run (ADR-0031): others may write there, but cannot reach an environment.
   const lockedRepos = new Set(locked.map((r) => r.toLowerCase()));
@@ -174,8 +197,14 @@ export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh
     const deploys = d.cloudflare_secret ? reads(d.cloudflare_secret) : [];
     if (deploys.length && !explicitRepos.has(lower)) {
       try {
-        const wrangler = (await raw(`repos/${repo}/contents/wrangler.toml`)) ?? (await raw(`repos/${repo}/contents/wrangler.jsonc`)) ?? (await raw(`repos/${repo}/contents/wrangler.json`));
-        if (!wrangler) log(`discover: ${repo} reads ${d.cloudflare_secret} but has no Wrangler config at its root; add it to targets.json by pull request`);
+        // The root first, then each folder a deploy workflow names (deploy-worker.yml `directory:`).
+        let wrangler = null;
+        for (const dir of ["", ...configDirs(deploys)]) {
+          const at = dir ? `${dir}/` : "";
+          wrangler = (await raw(`repos/${repo}/contents/${at}wrangler.toml`)) ?? (await raw(`repos/${repo}/contents/${at}wrangler.jsonc`)) ?? (await raw(`repos/${repo}/contents/${at}wrangler.json`));
+          if (wrangler) break;
+        }
+        if (!wrangler) log(`discover: ${repo} reads ${d.cloudflare_secret} but has no Wrangler config at its root or in the directory its deploy workflow names; add it to targets.json by pull request`);
         else if ((lockedRepos.has(lower) && environmentsOf(deploys)?.length) || (await trustworthy(repo))) {
           for (const target of deriveTargets({ repo, workflows: deploys, wrangler, zoneNames, secret: d.cloudflare_secret })) {
             if (ids.has(target.id)) target.id = `${target.id}-auto`;
