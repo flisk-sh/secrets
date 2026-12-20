@@ -1,7 +1,7 @@
 # ADR-0009: Authorization model: projects, environments, roles, sharing, and default-deny policy evaluation
 
 Status: Proposed
-Date: 2026-12
+Date: 2026-12-20
 
 ## Context
 
@@ -60,7 +60,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
   - `editor`: reader plus create, update and delete secret values.
   - `admin`: editor plus manage grants and machine principals for the environments it covers. Admins cannot grant more than they hold.
   - `owner`: admin plus delete the project and transfer ownership. A project has at least one owner.
-- Environment flags: `prod` is marked `protected`. On a protected environment, `reveal` and `write` require a recent step-up (see ADR-0007) for humans, and a token with an explicit `prod` scope for machines. Other environments do not require step-up.
+- Environment flags: `prod` is marked `protected`. `reveal` and `delete` always require a recent step-up (see ADR-0007) for humans, in every environment. On a protected environment, `write` also requires step-up for humans, and `reveal` and `write` require a token with an explicit `prod` scope for machines. Other environments do not require step-up for `write`. Step-up applies to humans only. Which machine scopes may `delete` is decided under C7.
 - Principals: a human (Flisk Account subject) or a machine identity (ADR-0008), which may hold `reader` or `editor` only.
 
 **Sharing.**
@@ -79,7 +79,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 3. Keep the principal's grants for that project whose environments include the target.
 4. Permissions are the union of role permissions from those grants. Explicit `deny` rules remove permissions and always win.
 5. If the requested action is not in the permissions, deny. There is no fallback allow.
-6. On protected environments, require step-up (humans) or the `prod` token scope (machines). Failure returns a distinct "step-up required" response.
+6. For `reveal` and `delete`, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and the `prod` token scope (machines). Failure returns a distinct "step-up required" response.
 7. Write an audit record (principal, action, target, decision, rule id, time). It never contains a secret value.
 
 The evaluator is a pure function of (principal, grants, action, target, context), so it is unit-tested with a table of cases, including default-deny cases.
