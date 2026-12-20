@@ -66,7 +66,8 @@ function world({ entry = app(), granted = DECLARED, selection = "all", org = [re
       return "{}";
     }
     const [, , name, , target] = args;
-    state.secrets.set(`repos/${target}/actions/secrets/${name}`, input);
+    const environment = args.includes("--env") ? args[args.indexOf("--env") + 1] : null;
+    state.secrets.set(`repos/${target}/${environment ? `environments/${environment}` : "actions"}/secrets/${name}`, input);
     return "";
   };
   const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], githubApps: [entry] };
@@ -75,7 +76,7 @@ function world({ entry = app(), granted = DECLARED, selection = "all", org = [re
   };
   const rotator = () =>
     createRotator({ config, cf, runGh, accountId: "a", githubTokens: { APP_ID: "123", APP_KEY: KEY }, githubFetch: github, now: () => START, log: (line) => state.logs.push(line) });
-  return { state, run: (options) => rotator().run(options) };
+  return { state, githubFetch: github, run: (options) => rotator().run(options) };
 }
 
 test("a valid App: installed everywhere, enough permissions, test token made and revoked, secrets copied once", async () => {
@@ -169,7 +170,7 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   const gel = real.githubApps.find((a) => a.id === "gel-app");
   assert.deepEqual(gel.permissions, DECLARED);
   // gel itself, and the MCP autofix pilots, whose gel-fix.yml calls gel's reusable fixer with their own secrets.
-  assert.deepEqual(gel.copy_to, ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check"]);
+  assert.deepEqual(gel.copy_to, ["flisk-sh/gel", "flisk-sh/real-package", "flisk-sh/pin-check", "flisk-sh/link-preview", "flisk-sh/mail-score", "flisk-sh/eol-check", { repo: "flisk-sh/flisk-cli", environment: "release", branches: ["release/*"] }]);
   // setup-app.sh asks GitHub for exactly what targets.json declares, so a new App passes its first check.
   const script = readFileSync(new URL("setup-app.sh", import.meta.url), "utf8");
   assert.deepEqual(JSON.parse(script.match(/make_app flisk-gel [\s\S]*?'(\{.*?\})'/)[1]), gel.permissions);
@@ -185,8 +186,65 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   assert.throws(bad({ kind: "cloudflare" }), /needs kind: "github-app"/);
   assert.throws(bad({ must_reach: "flisk-sh" }), /must_reach as org/);
   assert.throws(bad({ copyTo: [] }), /unknown field "copyTo"/);
+  assert.doesNotThrow(bad({ copy_to: [{ repo: "o/x", environment: "release" }] }));
+  assert.throws(bad({ copy_to: [{ repo: "o/x" }] }), /needs copy_to as a list/);
+  assert.doesNotThrow(bad({ copy_to: [{ repo: "o/x", environment: "release", branches: ["release/*"] }] }));
+  for (const branches of [["main"], ["*"], ["feature/*"], ["release/a/b"], [], "release/*"]) {
+    assert.throws(bad({ copy_to: [{ repo: "o/x", environment: "release", branches }] }), /needs branches in a copy_to/, JSON.stringify(branches));
+  }
+  assert.throws(bad({ copy_to: [{ repo: "o/x", environment: "release", secret: "A" }] }), /unknown field "secret"/);
   assert.throws(bad({ id: real.targets[0].id }), /used twice/);
   const schema = JSON.parse(readFileSync(new URL("targets.schema.json", import.meta.url), "utf8"));
   assert.deepEqual(Object.keys(gel).sort(), Object.keys(schema.properties.githubApps.items.properties).sort());
   assert.deepEqual(schema.properties.githubApps.items.required.sort(), Object.keys(gel).sort());
+});
+
+test("a copy_to with an environment puts the App ID and key only in that environment, and only once it is limited to the default branch", async () => {
+  const entry = app({ copy_to: [{ repo: "o/gel", environment: "release" }] });
+  // Without `discover` there is nobody to compare writers with, so the copy is made as written.
+  const w = world({ entry });
+  await w.run();
+  assert.equal(w.state.secrets.get("repos/o/gel/environments/release/secrets/APP_ID"), "123");
+  assert.equal(w.state.secrets.get("repos/o/gel/environments/release/secrets/APP_KEY"), KEY);
+  assert.ok(![...w.state.secrets.keys()].some((k) => k.includes("/actions/secrets/")), "never a repository secret");
+  const writes = () => w.state.ghArgs.filter((a) => a.startsWith("secret set")).length;
+  assert.equal(writes(), 2);
+  assert.ok(w.state.ghArgs.includes("secret set APP_KEY --repo o/gel --env release"));
+  await w.run();
+  assert.equal(writes(), 2, "the next run finds both and writes nothing");
+  assert.doesNotMatch([...w.state.logs, ...w.state.ghArgs].join("\n"), /SECRET-VALUE|PRIVATE KEY/);
+});
+
+test("the key is not copied to an environment that other branches can use", async () => {
+  const run = async (limited) => {
+    const state = { sets: [], logs: [] };
+    const person = (login) => ({ login, permissions: { push: true } });
+    const runGh = async (args, { input } = {}) => {
+      const path = args.at(-1);
+      const notFound = () => Object.assign(new Error("gh"), { stderr: "gh: Not Found (HTTP 404)" });
+      if (args[0] === "secret") {
+        state.sets.push(args.join(" "));
+        return "";
+      }
+      if (path.startsWith("orgs/o/repos")) return "[]";
+      if (path.startsWith("repos/o/gel/collaborators")) return JSON.stringify([person("owner")]);
+      if (path.startsWith("repos/o/site/collaborators")) return JSON.stringify([person("owner"), person("guest")]);
+      if (path === "repos/o/site") return JSON.stringify({ default_branch: "main" });
+      if (path === "repos/o/site/environments/release") return JSON.stringify({ deployment_branch_policy: limited ? { custom_branch_policies: true } : null });
+      if (path === "repos/o/site/environments/release/deployment-branch-policies") return JSON.stringify({ branch_policies: limited ? [{ name: "main", type: "branch" }] : [] });
+      throw notFound();
+    };
+    const w = world({ entry: app({ copy_to: [{ repo: "o/site", environment: "release" }] }) });
+    const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], githubApps: [app({ copy_to: [{ repo: "o/site", environment: "release" }] })], discover: { org: "o", trust_writers_of: "o/gel", cloudflare_secret: "CLOUDFLARE_API_TOKEN" } };
+    const rotator = createRotator({ config, cf: async () => ({ result: [] }), runGh, accountId: "a", githubTokens: { APP_ID: "123", APP_KEY: KEY }, githubFetch: w.githubFetch, now: () => START, log: (line) => state.logs.push(line) });
+    const result = await rotator.run().then(() => "ok", (error) => error.message);
+    return { ...state, result };
+  };
+  const open = await run(false);
+  assert.deepEqual(open.sets, []);
+  assert.match(open.logs.join("\n"), /not copied to the environment release of o\/site: .*is not limited to main/);
+  assert.match(open.result, /failed: gel-app/);
+  const limited = await run(true);
+  assert.equal(limited.sets.length, 2);
+  assert.ok(limited.sets.every((line) => line.endsWith("--repo o/site --env release")));
 });

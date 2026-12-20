@@ -234,3 +234,11 @@ test("targets.json turns discovery on for flisk-sh, trusting the writers of flis
   assert.throws(() => validateConfig({ ...real, discover: { ...real.discover, github_app: "nope" } }), /not in githubApps/);
   assert.throws(() => validateConfig({ ...real, discover: { ...real.discover, trust: "x" } }), /unknown field "trust"/);
 });
+
+test("a repository that gets the App key in an environment is not added again as a plain copy_to", async () => {
+  const { runGh } = org({ repos: [repo("fixer")], files: { "o/fixer": { ".github/workflows/x.yml": "${{ secrets.APP_ID }}" } } });
+  const config = baseConfig();
+  config.githubApps[0].copy_to.push({ repo: "o/fixer", environment: "release" });
+  await discover({ config, runGh, zoneNames: ZONES, log: () => {}, home: "o/secrets" });
+  assert.deepEqual(config.githubApps[0].copy_to, ["o/gel", { repo: "o/fixer", environment: "release" }]);
+});
