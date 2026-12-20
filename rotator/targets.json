@@ -100,6 +100,22 @@
       ]
     },
     {
+      "id": "browser-site",
+      "enabled": true,
+      "repo": "flisk-sh/browser",
+      "environment": "production",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers Routes Write",
+        "Zone Read"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
+    },
+    {
       "id": "ranker",
       "enabled": true,
       "repo": "flisk-sh/ranker",
