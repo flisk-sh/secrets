@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { discover } from "./discover.mjs";
+import { copyTargets, discover } from "./discover.mjs";
 import { unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 
@@ -44,6 +44,7 @@ const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
 const PROBE_COPY_KEYS = ["repo", "secret"];
 const TARGET_KEYS = ["id", "enabled", "repo", "environment", "secret", "permissions", "zones"];
 const GITHUB_TOKEN_KEYS = ["id", "from", "secret", "workers"];
+const GITHUB_APP_COPY_KEYS = ["repo", "environment"];
 const GITHUB_APP_KEYS = ["id", "kind", "enabled", "app_id_secret", "key_secret", "copy_to", "must_reach", "permissions"];
 /** GitHub App permission levels, weakest first. */
 const LEVELS = ["read", "write", "admin"];
@@ -95,7 +96,9 @@ export function validateConfig(config) {
     if (a.kind !== "github-app") problems.push(`"${a.id}" needs kind: "github-app"`);
     if (typeof a.enabled !== "boolean") problems.push(`"${a.id}" needs enabled: true or false`);
     for (const key of ["app_id_secret", "key_secret"]) if (!/^[A-Z][A-Z0-9_]*$/.test(a[key] ?? "")) problems.push(`"${a.id}" needs ${key} in CAPITALS`);
-    if (!Array.isArray(a.copy_to) || !a.copy_to.every((r) => /^[\w.-]+\/[\w.-]+$/.test(r))) problems.push(`"${a.id}" needs copy_to as a list of owner/name`);
+    const copyOk = (c) => (typeof c === "string" ? /^[\w.-]+\/[\w.-]+$/.test(c) : /^[\w.-]+\/[\w.-]+$/.test(c?.repo ?? "") && /^[\w.-]+( [\w.-]+)*$/.test(c.environment ?? ""));
+    if (!Array.isArray(a.copy_to) || !a.copy_to.every(copyOk)) problems.push(`"${a.id}" needs copy_to as a list of owner/name, or { repo, environment }`);
+    for (const c of a.copy_to ?? []) if (c && typeof c === "object") unknown(c, GITHUB_APP_COPY_KEYS, `a copy_to of "${a.id}"`);
     if (!/^org:[\w.-]+$/.test(a.must_reach ?? "")) problems.push(`"${a.id}" needs must_reach as org:<name>`);
     const permissions = Object.entries(a.permissions ?? {});
     if (!permissions.length || !permissions.every(([k, v]) => /^[a-z_]+$/.test(k) && LEVELS.includes(v))) problems.push(`"${a.id}" needs permissions as { name: "read" | "write" }`);
@@ -499,20 +502,33 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     }
   }
 
-  /** Copies the App ID and key to repositories that lack them, or to all of them when asked by id. */
+  /** True when the secret exists in the environment of the repository. */
+  async function hasEnvironmentSecret(repo, environment, name) {
+    try {
+      await runGh(["api", `repos/${repo}/environments/${encodeURIComponent(environment)}/secrets/${name}`]);
+      return true;
+    } catch (error) {
+      if (/HTTP 404/.test(error.stderr ?? "")) return false;
+      throw error;
+    }
+  }
+
+  /**
+   * Copies the App ID and key to repositories that lack them, or to all of them when asked by id. A copy with an
+   * environment goes only into that environment, and only once lock.mjs has limited it to the default branch (ADR-0031):
+   * the key can make tokens with Administration, so no branch other than the default one may be able to read it.
+   */
   async function copyApp(entry, values, { all, dryRun }) {
-    for (const repo of entry.copy_to) {
+    for (const { repo, environment } of copyTargets(entry)) {
+      if (environment && config.discover) {
+        const unsafe = await unsafeToStore({ runGh, target: { repo, environment }, trustWritersOf: config.discover.trust_writers_of });
+        if (unsafe) throw new Error(`the key of ${entry.id} is not copied to the environment ${environment} of ${repo}: ${unsafe}`);
+      }
       for (const name of [entry.app_id_secret, entry.key_secret]) {
-        let exists = true;
-        try {
-          await runGh(["api", `repos/${repo}/actions/secrets/${name}`]);
-        } catch (error) {
-          if (!/HTTP 404/.test(error.stderr ?? "")) throw error;
-          exists = false;
-        }
+        const exists = environment ? await hasEnvironmentSecret(repo, environment, name) : await hasSecret(repo, name);
         if (exists && !all) continue;
-        if (!dryRun) await runGh(["secret", "set", name, "--repo", repo], { input: values[name] });
-        log(`${entry.id}: ${dryRun ? "would copy" : "copied"} ${name} to ${repo}${exists ? "" : " (it was missing)"}`);
+        if (!dryRun) await runGh(["secret", "set", name, "--repo", repo, ...(environment ? ["--env", environment] : [])], { input: values[name] });
+        log(`${entry.id}: ${dryRun ? "would copy" : "copied"} ${name} to ${repo}${environment ? ` (environment ${environment})` : ""}${exists ? "" : " (it was missing)"}`);
       }
     }
   }

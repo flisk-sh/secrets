@@ -49,7 +49,7 @@ function world({ outsider = true, repoSecret = false, envLimited = false, branch
     const path = method === "GET" ? args.at(-1) : args[args.indexOf("-X") + 2];
     if (method !== "GET") {
       state.writes.push([method, path, body]);
-      if (path.endsWith("/environments/production")) state.envLimited = true;
+      if (path.endsWith(`/environments/${environment}`)) state.envLimited = true;
       if (path.endsWith("/deployment-branch-policies")) state.policies.push({ id: 1, ...body });
       if (path.endsWith("/rulesets")) state.branches = true;
       return "{}";
@@ -173,4 +173,27 @@ test("discovery gives a token to a locked repository only when its deploy job na
   assert.deepEqual(await found({}, []), []);
   assert.deepEqual(await found({}, ["flisk-sh/app"]), ["production"]);
   assert.deepEqual(await found({ environment: "" }, ["flisk-sh/app"]), []);
+});
+
+test("an environment that holds a GitHub App key is limited to the default branch, even with no deploy workflow", async () => {
+  const c = config();
+  c.githubApps = [{ id: "app", enabled: true, copy_to: ["flisk-sh/other", { repo: "flisk-sh/app", environment: "release" }] }];
+  const { runGh, state } = world({ environment: "release" });
+  const noWorkflow = async (args, options) => {
+    if (args.at(-1) === "repos/flisk-sh/app/contents/.github/workflows") return JSON.stringify([]);
+    return runGh(args, options);
+  };
+  const { locked } = await lock({ config: c, runGh: noWorkflow, admin: noWorkflow, log: quiet });
+  assert.deepEqual(locked, ["flisk-sh/app"]);
+  assert.deepEqual(state.policies.map((p) => p.name), ["main"]);
+  assert.ok(state.writes.some((w) => w[0] === "PUT" && w[1] === "repos/flisk-sh/app/environments/release"), "the environment is created first");
+
+  // Off, or a plain repository secret copy: nothing to look at in a repository with no deploy workflow.
+  for (const entry of [{ id: "app", enabled: false, copy_to: [{ repo: "flisk-sh/app", environment: "release" }] }, { id: "app", enabled: true, copy_to: ["flisk-sh/app"] }]) {
+    const quietWorld = world({ environment: "release" });
+    const skip = async (args, options) => (args.at(-1) === "repos/flisk-sh/app/contents/.github/workflows" ? JSON.stringify([]) : quietWorld.runGh(args, options));
+    const out = await lock({ config: { ...config(), githubApps: [entry] }, runGh: skip, admin: skip, log: quiet });
+    assert.deepEqual([out.locked, out.open], [[], []]);
+    assert.deepEqual(quietWorld.state.writes, []);
+  }
 });

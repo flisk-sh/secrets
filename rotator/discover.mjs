@@ -101,6 +101,12 @@ async function pool(items, limit, work) {
 }
 
 /**
+ * What a githubApps entry copies to, as { repo, environment? }. A copy_to item is "owner/name" (repository secrets) or
+ * { repo, environment }: the App ID and key then go only into that environment, never into a repository secret.
+ */
+export const copyTargets = (entry) => (entry.copy_to ?? []).map((c) => (typeof c === "string" ? { repo: c } : c));
+
+/**
  * Reads the organization and adds what it finds to `config` (a copy owned by the rotator): new deploy targets, new
  * copy_to repositories of the github_app entry, and new servers of the probe_keys entry. Returns what it added.
  */
@@ -184,7 +190,7 @@ export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh
       }
     }
 
-    if (app && reads(app.app_id_secret).length && !app.copy_to.some((r) => r.toLowerCase() === lower) && (await trustworthy(repo))) {
+    if (app && reads(app.app_id_secret).length && !copyTargets(app).some((c) => c.repo.toLowerCase() === lower) && (await trustworthy(repo))) {
       app.copy_to.push(repo);
       added.copyTo.push(repo);
       log(`discover: ${app.id} will copy to ${repo}`);

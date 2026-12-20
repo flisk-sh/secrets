@@ -130,10 +130,23 @@
           "copy_to": {
             "type": "array",
             "items": {
-              "type": "string",
-              "pattern": "^[\\w.-]+/[\\w.-]+$"
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[\\w.-]+/[\\w.-]+$"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["repo", "environment"],
+                  "properties": {
+                    "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" },
+                    "environment": { "type": "string", "pattern": "^[\\w.-]+( [\\w.-]+)*$", "description": "The App ID and key go only into this environment, never into a repository secret. lock.mjs limits it to the default branch first (ADR-0031)." }
+                  }
+                }
+              ]
             },
-            "description": "owner/name of the repositories that mint tokens with the App. Public repositories only. Empty when only this repository uses it."
+            "description": "owner/name of the repositories that mint tokens with the App, or { repo, environment } for one whose jobs name an environment. Public repositories only. Empty when only this repository uses it."
           },
           "must_reach": {
             "type": "string",

@@ -476,7 +476,11 @@
         "flisk-sh/pin-check",
         "flisk-sh/link-preview",
         "flisk-sh/mail-score",
-        "flisk-sh/eol-check"
+        "flisk-sh/eol-check",
+        {
+          "repo": "flisk-sh/flisk-cli",
+          "environment": "release"
+        }
       ],
       "must_reach": "org:flisk-sh",
       "permissions": {
