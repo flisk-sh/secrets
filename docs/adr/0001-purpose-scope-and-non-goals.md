@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12.
+Proposed, 2026-12-20.
 
 ## Context
 
@@ -12,7 +12,7 @@ Today, API keys for small teams and solo developers usually live in `.env` files
 
 Before writing more design ADRs, we need a fixed statement of what the service is and is not. Without it, every later decision (data model, token design, UI, pricing of storage) will drift toward whatever feature someone asks for next.
 
-Building blocks we expect to rely on are Cloudflare Workers for the API, Durable Objects for per-secret serialisation of writes, D1 for metadata and the audit log, KV for read-mostly configuration, R2 for large encrypted blobs if ever needed, and Secrets Store for the platform-level master key material (Durable Objects SQLite storage: 10 GB per object on Workers Paid, 1 GB on Free, https://developers.cloudflare.com/durable-objects/platform/limits/; D1: 10 GB per database on Paid, 500 MB on Free, https://developers.cloudflare.com/d1/platform/limits/; Secrets Store: open beta, one store per account, up to 100 secrets per account in the open beta, https://developers.cloudflare.com/secrets-store/manage-secrets/; Workers binding via `secrets_store_secrets`, https://developers.cloudflare.com/secrets-store/integrations/workers/). Secrets Store plan availability is not stated on those pages [UNVERIFIED: Secrets Store plan/pricing availability not stated in docs]. None of these are assumed to provide hardware-backed key protection; see the non-goals below. The Secrets Store, Workers secrets and Workers security-model documentation (https://developers.cloudflare.com/secrets-store/, https://developers.cloudflare.com/workers/reference/security-model/) describe encryption but make no hardware-backed (HSM) key-protection claim; this is absence of a documented claim, not a documented denial.
+Building blocks we expect to rely on are Cloudflare Workers for the API, one SQLite-backed Durable Object per tenant for ciphertext, metadata, versions and the audit log (ADR-0003), D1 only for a non-sensitive global index if one is needed, KV for read-mostly configuration, R2 for large encrypted blobs if ever needed, and Secrets Store for the platform-level master key material (Durable Objects SQLite storage: 10 GB per object on Workers Paid, 1 GB on Free, https://developers.cloudflare.com/durable-objects/platform/limits/; D1: 10 GB per database on Paid, 500 MB on Free, https://developers.cloudflare.com/d1/platform/limits/; Secrets Store: open beta, one store per account, up to 100 secrets per account in the open beta, https://developers.cloudflare.com/secrets-store/manage-secrets/; Workers binding via `secrets_store_secrets`, https://developers.cloudflare.com/secrets-store/integrations/workers/). Secrets Store plan availability is not stated on those pages [UNVERIFIED: Secrets Store plan/pricing availability not stated in docs]. None of these are assumed to provide hardware-backed key protection; see the non-goals below. The Secrets Store, Workers secrets and Workers security-model documentation (https://developers.cloudflare.com/secrets-store/, https://developers.cloudflare.com/workers/reference/security-model/) describe encryption but make no hardware-backed (HSM) key-protection claim; this is absence of a documented claim, not a documented denial.
 
 ## Decision Drivers
 

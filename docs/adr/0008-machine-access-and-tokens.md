@@ -1,7 +1,7 @@
 # ADR-0008: Machine access via scoped, short-lived tokens
 
 Status: Proposed
-Date: 2026-12
+Date: 2026-12-20
 
 ## Context
 
@@ -32,7 +32,7 @@ A single key per human, copied into scripts. Scope is "whatever the user can see
 
 ### Option B: Long-lived, scoped API keys stored hashed
 
-Per-project or per-secret keys with scopes, stored as hashes in D1. Revoked by deleting the row.
+Per-project or per-secret keys with scopes, stored as hashes. Revoked by deleting the row.
 
 - Good, because scopes exist and revocation is a single write.
 - Good, because a database copy does not reveal usable keys, since only hashes are stored.
@@ -75,7 +75,7 @@ Adopt Option D.
 
 **Principals.** A machine principal is created by a signed-in human inside one project. It has a name, a project, a set of scopes, and a creation record. It is not a user account.
 
-**Bootstrap credential.** Each principal has one bootstrap credential, shown once at creation. Only a keyed hash is stored in D1. It can call exactly one endpoint, the token exchange, and cannot read secrets. Rotating it creates a new one and revokes the old one in the same write.
+**Bootstrap credential.** Each principal has one bootstrap credential, shown once at creation. Only a keyed hash is stored, in tenant Durable Object storage (ADR-0003). It can call exactly one endpoint, the token exchange, and cannot read secrets. Rotating it creates a new one and revokes the old one in the same write.
 
 **Scopes.** A scope is a tuple of project, secret selector, environment, and actions. The selector is either one named secret or a prefix pattern within the project. Actions are a small fixed set: `read`, `write`, `list`. Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
 
@@ -83,7 +83,7 @@ Adopt Option D.
 
 **Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id (a Durable Object serialises access and is strongly consistent; https://developers.cloudflare.com/durable-objects/api/storage-api/). KV is not used for revocation because its propagation delay is too uncertain for this check (KV changes can take up to 60 seconds or more to be visible in other locations, and negative lookups are cached too: https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
-**Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the D1 row as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
+**Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the principal's record in tenant Durable Object storage as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
 
 **Reads.** A read returns plaintext only after scope and revocation checks pass. The response is written to the audit log with principal, scope, secret id, and token `jti`. Plaintext is never written to logs, traces, or error messages.
 
@@ -122,8 +122,8 @@ Risks:
 ## References
 
 - ADR-0002: Threat model for secrets (machine token and bootstrap credential threats).
-- ADR-0003: Storage engine (D1 for principal and scope metadata, Durable Objects for revocation state).
+- ADR-0003: Storage engine (tenant Durable Object storage for principal and scope records). Revocation state is in a Durable Object per principal, as this ADR says.
 - ADR-0005: KEK custody and rotation (signing key handling follows the same pattern).
 - ADR-0006: Client-side encryption and passkey PRF (human path, not used by machine principals).
 - Flisk Account token model (short-lived signed tokens), internal design notes.
-- Cloudflare Workers, Durable Objects, D1, KV and Secrets Store documentation (https://developers.cloudflare.com/durable-objects/, https://developers.cloudflare.com/kv/, https://developers.cloudflare.com/secrets-store/).
+- Cloudflare Workers, Durable Objects, KV and Secrets Store documentation (https://developers.cloudflare.com/durable-objects/, https://developers.cloudflare.com/kv/, https://developers.cloudflare.com/secrets-store/).

@@ -6,6 +6,7 @@ Status: review notes, 2026-12. Produced by reading all 19 ADRs. One wording slip
 
 **C1. Primary store (ADR-0001, 0003, 0004, 0005, 0008, 0011, 0012, 0013, 0017).** ADR-0003 chooses one SQLite-backed Durable Object per tenant for ciphertext, metadata, versions and audit, and says D1 holds no ciphertext. The other ADRs assume D1 rows: wrapped-DEK rows, version rows, audit in D1, D1 migrations, D1 PITR backups.
 Resolution: decide once. Simplest path is to keep ADR-0003 and amend 0004, 0005, 0011, 0012, 0013 and 0017 to say "tenant Durable Object storage", replacing D1 PITR and migrations with DO snapshot/export and DO migrations. If D1 is preferred, supersede ADR-0003. Needs a spike on DO limits. SQLite-backed DOs have 30-day point-in-time recovery.
+Decided: keep ADR-0003, one SQLite-backed Durable Object per tenant / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C2. Key granularity (ADR-0003, 0004, 0018).** ADR-0003 says a per-tenant data key; ADR-0004 says a fresh DEK per secret version; ADR-0018 says "per-account DEKs are preferred in ADR-0004" and relies on destroying them for deletion.
 Resolution: keep ADR-0004 (per-version DEK) and fix ADR-0003 wording. For deletion, either add a per-account key layer between KEK and DEK (changes 0004) or destroy all of the account's wrapped DEKs, which needs no format change.

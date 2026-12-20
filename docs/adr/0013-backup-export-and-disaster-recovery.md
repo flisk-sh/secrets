@@ -1,15 +1,15 @@
 # ADR-0013: Backups of Ciphertext, Restore Drills, Encrypted Export, and KEK Loss
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
-secrets stores secrets as envelope-encrypted records (ADR-0004). Each secret version is a D1 row holding a wrapped DEK and a ciphertext. The KEK that unwraps DEKs lives in Cloudflare Secrets Store and has an offline break-glass copy (ADR-0005). Storage contents are therefore ciphertext plus wrapped keys. A copy of the database alone does not reveal plaintext, but a copy without the matching KEK is unrecoverable.
+secrets stores secrets as envelope-encrypted records (ADR-0004). Each secret version is a row in tenant Durable Object storage (ADR-0003) holding a wrapped DEK and a ciphertext. The KEK that unwraps DEKs lives in Cloudflare Secrets Store and has an offline break-glass copy (ADR-0005). Storage contents are therefore ciphertext plus wrapped keys. A copy of the database alone does not reveal plaintext, but a copy without the matching KEK is unrecoverable.
 
-Three things can go wrong that backups must cover: data loss or corruption in D1 or R2 (bad migration, bad deploy, operator error), loss or lock-out of the Cloudflare account, and loss of the KEK version that wrapped a given row. This ADR decides what is backed up, how it is restored and tested, how users export their own data, and what happens when the KEK is gone. It builds on the audit log (ADR-0011), which must also be recoverable.
+Three things can go wrong that backups must cover: data loss or corruption in tenant Durable Object storage or R2 (bad migration, bad deploy, operator error), loss or lock-out of the Cloudflare account, and loss of the KEK version that wrapped a given row. This ADR decides what is backed up, how it is restored and tested, how users export their own data, and what happens when the KEK is gone. It builds on the audit log (ADR-0011), which must also be recoverable.
 
-Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 point-in-time recovery through Time Travel (always on; restore to any minute within 30 days on Workers Paid, 7 days on Free; restore overwrites the database in place; no clone/fork) (https://developers.cloudflare.com/d1/reference/time-travel/), D1 export to a `.sql` file (schema and data, or per table, or schema-only/data-only) via `wrangler d1 export <db> --remote --output=...`, restorable with `d1 execute --file`; export is not supported for databases with virtual tables (including FTS5), and a running export blocks other requests to the database (https://developers.cloudflare.com/d1/best-practices/import-export-data/); the REST API also has an export endpoint; export direct to R2 is not described on that page, so the Worker or CI job must upload the file to R2 itself, R2 bucket locks (available, https://developers.cloudflare.com/r2/buckets/bucket-locks/; CORRECTION: R2 object versioning appears not to be supported, PutBucketVersioning and GetBucketVersioning are both marked unsupported in https://developers.cloudflare.com/r2/api/s3/api/) (whether admins can bypass a lock: the lock page documents removing rules via dashboard, Wrangler or API with bucket-configuration edit permission, after which objects can be changed, so a lock is not protection against a compromised admin; https://developers.cloudflare.com/r2/buckets/bucket-locks/), and Durable Objects storage: CORRECTION, SQLite-backed Durable Objects do have point-in-time recovery (restore to any point in the past 30 days via `getBookmarkForTime` / `onNextSessionRestoreBookmark`); KV-backed (legacy) storage does not (https://developers.cloudflare.com/durable-objects/api/storage-api/). This only helps if per-vault Durable Objects hold state beyond a coordinator role.
+Cloudflare capabilities assumed here (re-read 2026-12-20): Durable Object point-in-time recovery restores one object's whole SQLite database to any point in the last 30 days, in place, through `getBookmarkForTime` and `onNextSessionRestoreBookmark`, and can be undone with the returned bookmark; it does not run in local development (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). `cf durable-objects export` downloads one object's database as a `.sqlite` file without waking it and needs Editor access to the Worker (same page); export direct to R2 is not described there, so the export job must upload the file to R2 itself. R2 has bucket locks (available, https://developers.cloudflare.com/r2/buckets/bucket-locks/; CORRECTION: R2 object versioning appears not to be supported, PutBucketVersioning and GetBucketVersioning are both marked unsupported in https://developers.cloudflare.com/r2/api/s3/api/) (whether admins can bypass a lock: the lock page documents removing rules via dashboard, Wrangler or API with bucket-configuration edit permission, after which objects can be changed, so a lock is not protection against a compromised admin; https://developers.cloudflare.com/r2/buckets/bucket-locks/). KV-backed (legacy) Durable Objects have no point-in-time recovery (https://developers.cloudflare.com/durable-objects/api/storage-api/); this design uses only SQLite-backed objects.
 
 ## Decision Drivers
 
@@ -24,19 +24,19 @@ Cloudflare capabilities assumed here, each to be confirmed before implementation
 
 ### Option A: Rely on the platform's own point-in-time recovery only
 
-Use D1 Time Travel style restore and R2 versioning as the single backup mechanism.
+Use Durable Object point-in-time recovery as the single backup mechanism.
 
 - Good, because it needs no custom code and no extra storage.
 - Good, because restores are fast and cover the common case of a bad migration.
-- Bad, because the restore window is finite (30 days paid, 7 days free) and it is not an independent copy, so a compromised or deleted account takes the backups with it.
+- Bad, because the restore window is finite (30 days) and it is not an independent copy, so a compromised or deleted account takes the backups with it.
 - Bad, because the format is tied to one vendor, which makes migration out harder.
 
-### Option B: Scheduled logical exports of ciphertext to R2 in a separate account, plus platform PITR
+### Option B: Scheduled exports of ciphertext to R2 in a separate account, plus platform PITR
 
-A scheduled Worker exports D1 rows (already encrypted) and audit-log segments to an R2 bucket in a second Cloudflare account, with object retention. PITR covers short-term mistakes.
+A scheduled job exports each tenant Durable Object (rows already encrypted, audit entries included) to an R2 bucket in a second Cloudflare account, with object retention. PITR covers short-term mistakes.
 
 - Good, because an independent copy survives loss of the primary account, which Option A does not.
-- Good, because exports are plain ciphertext, so the backup bucket needs no key-handling code.
+- Good, because secret values in an export are already ciphertext, so the backup bucket needs no key-handling code.
 - Bad, because it needs a second account, a second set of credentials, and a restore runbook that works across both.
 - Bad, because exports cost storage and a periodic job that must be monitored.
 
@@ -54,11 +54,11 @@ Choose **Option B, with Option A as the short-term layer and Option C as a user-
 
 Concretely:
 
-1. **Two tiers of backup.** Platform PITR for the restore window (30 days on Workers Paid, 7 on Free) (short-window recovery from mistakes). A daily encrypted export of D1 rows and audit segments to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). Exports contain only wrapped DEKs and ciphertext. They never contain a decrypted KEK or DEK.
+1. **Two tiers of backup.** Durable Object point-in-time recovery for the last 30 days (short-window recovery from mistakes, one tenant at a time). A daily export of each tenant Durable Object, holding its rows and live audit entries, plus the archived audit segments from ADR-0011, to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). The export runs as a scheduled CI job: its token has the Worker access that `cf durable-objects export` needs and write-only access to the backup bucket. An export holds wrapped DEKs and ciphertext, and also secret names and audit entries in clear, so the job encrypts each file with a backup key that is not stored in any tenant object (ADR-0003). Exports never contain a decrypted KEK or DEK.
 2. **KEK version is backed up separately and never with the data.** Each KEK version has an offline break-glass copy as defined in ADR-0005. Backups store the `kid` for each row, so a restore can check that the required KEK version exists before the restore starts.
-3. **Restore drills.** Once a quarter, restore the latest export into a scratch environment, verify row counts and a sample of decryptions against a test KEK, and record the result, including elapsed time. The drill decrypts in memory and records only counts, pass/fail, checksums, and timings. It never writes plaintext to logs, reports, or the audit entry. A failed drill blocks the next scheduled rotation until it is resolved.
+3. **Restore drills.** Cloudflare documents no import of an exported `.sqlite` file into a Durable Object, so restore is our own code: a new tenant object reads the decrypted file and writes its rows, then runs any schema steps the file lacks (ADR-0017). Once a quarter, restore the latest export into a scratch environment, verify row counts and a sample of decryptions against a test KEK, and record the result, including elapsed time. The drill decrypts in memory and records only counts, pass/fail, checksums, and timings. It never writes plaintext to logs, reports, or the audit entry. A failed drill blocks the next scheduled rotation until it is resolved.
 4. **Encrypted export for users.** A user can download an export bundle: a versioned file with secret metadata and values, each value re-encrypted under a bundle key. The bundle key is wrapped with a recovery passphrase or a recovery key the user chooses, so the operator cannot read the bundle. Import reverses the process into the caller's own vault, re-wrapping under the current KEK. The export format is documented and open, and it is versioned from day one.
-5. **Point-in-time recovery** is platform PITR for the short window, plus the most recent daily export for anything older. Restoring to an arbitrary time inside the export window means replaying audit segments on top of a restored export, which is out of scope for v1.
+5. **Point-in-time recovery** is Durable Object point-in-time recovery for the short window, plus the most recent daily export for anything older. Restoring to an arbitrary time inside the export window means replaying audit segments on top of a restored export, which is out of scope for v1.
 6. **Access to backups** is limited to the same break-glass admin path as KEK recovery, and every restore writes an audit entry.
 
 ### What happens if the KEK is lost
@@ -87,7 +87,7 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 
 ### Risks
 
-- Platform restore windows, export formats, or R2 retention behaviour differ from what we assume (R2 versioning is confirmed unsupported; D1 export format is confirmed as SQL text). The schedule and retention figures are revisited once checked.
+- Platform restore windows, export formats, or R2 retention behaviour differ from what we assume (R2 versioning is confirmed unsupported; a Durable Object export is one `.sqlite` file per object). The schedule and retention figures are revisited once checked.
 - A backup account compromise could delete or overwrite exports. Mitigation: R2 bucket locks, write-only credentials for the export job, and periodic checksum verification.
 - A user loses their export passphrase. The bundle is then unreadable by design, and the service cannot help. The export UI must say so.
 - A bad export that looks valid (wrong `kid`, truncated file) could pass a row count check. Mitigation: the drill also decrypts a random sample and compares a stored checksum of each row.
@@ -95,7 +95,7 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 ## Open Questions
 
 - How long should daily exports be retained, and what is the cost per GB-month at that retention? R2 Standard storage is $0.015/GB-month (Infrequent Access $0.01/GB-month with 30-day minimum, $0.01/GB retrieval), egress free, Class A $4.50 and Class B $0.36 per million, free tier 10 GB-month (https://developers.cloudflare.com/r2/pricing/). Cost at our volume is [UNVERIFIED: export size not estimated].
-- Is platform PITR retention long enough for the mistakes we expect, or do we need the daily export to cover most cases?
+- Is the 30-day Durable Object point-in-time recovery window long enough for the mistakes we expect, or do we need the daily export to cover most cases?
 - Should the export bundle use a recovery passphrase, a recovery key file, or both?
 - Should restores of audit segments be replayed, or is a snapshot at export time enough for v1?
 - Who besides the owner, if anyone, may trigger a restore, and does that need two people as in break-glass?
@@ -107,4 +107,4 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 - ADR-0005: Where the KEK lives, how it rotates, and break-glass (`docs/adr/0005-kek-custody-and-rotation.md`)
 - ADR-0011: Audit log (`docs/adr/0011-audit-log.md`)
 - NIST SP 800-57 Part 1, key lifecycle including key destruction and recovery (general guidance)
-- Cloudflare D1 Time Travel, R2 bucket locks, Durable Objects storage API and Secrets Store documentation (URLs inline above; checked via search excerpts, direct fetch was blocked)
+- Cloudflare Durable Objects SQLite storage API (point-in-time recovery and export), R2 bucket locks and Secrets Store documentation (URLs inline above; Durable Objects pages fetched 2026-12-20)

@@ -80,6 +80,19 @@ Use the other engines only for their strengths:
 
 Snapshots to R2 run on a schedule and are themselves encrypted with a key that is not stored in the same object as the data.
 
+This is the one primary store (C1 in `CONFLICTS-AND-OPEN-QUESTIONS.md`). Every other ADR calls it "tenant Durable Object storage". Version records, wrapped DEKs, audit entries and machine principal records live there, never in D1. Backups use Durable Object point-in-time recovery and export (ADR-0013). Schema changes run inside each tenant object when it starts (ADR-0017).
+
+### Platform limits relied on (re-read 2026-12-20)
+
+- Storage per SQLite-backed object: 10 GB on Workers Paid. Storage per account: unlimited on Paid, 5 GB on Free. Number of objects: unlimited (https://developers.cloudflare.com/durable-objects/platform/limits/).
+- A string, BLOB or row is at most 8 MB, and an SQL statement at most 100 KB (same page).
+- One object has a soft limit of 1,000 requests per second (same page).
+- Point-in-time recovery restores an object's whole SQLite database, SQL and key-value data, to any point in the last 30 days. It works through bookmarks (`getBookmarkForTime`, `onNextSessionRestoreBookmark`), restores the same object in place on its next start, and can be undone with the bookmark it returns. It does not run in local development (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
+- `cf durable-objects export` downloads one object's database as a `.sqlite` file without waking it, and needs Editor access to the Worker (same page).
+- For comparison, D1 Time Travel keeps 30 days on Workers Paid and 7 on Free, restores in place and destructively, and cannot restore into a new database (https://developers.cloudflare.com/d1/reference/time-travel/).
+
+None of these limits blocks the design: a vault of small secrets stays far below 10 GB per object, and its write rate far below 1,000 requests per second.
+
 ## Consequences
 
 ### Good
@@ -102,7 +115,7 @@ Snapshots to R2 run on a schedule and are themselves encrypted with a key that i
 
 ## Open Questions
 
-- Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? (DO SQLite point-in-time recovery to any point in the last 30 days exists, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/; no plan restriction is documented on the storage API or pricing pages)
+- Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? Answer: both. Durable Object point-in-time recovery covers the last 30 days, and exports to R2 cover older mistakes and loss of the account (ADR-0013).
 - What is the maximum secret size we accept, and does it keep each object well inside storage limits? (see 8 MB row limit, https://developers.cloudflare.com/durable-objects/platform/limits/)
 - Where does the KEK live, and does a Secrets Store binding or a separate key service hold it? Wrapped DEKs are stored with each version (ADR-0004). (See the key-management ADR.)
 - How do cross-tenant admin listings work without weakening isolation?

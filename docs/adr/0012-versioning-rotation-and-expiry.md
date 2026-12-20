@@ -21,7 +21,7 @@ This ADR covers four related questions: how secret versions are stored, how dele
 - Accidental deletion must be recoverable within a bounded window.
 - Expired or superseded values must stop being served by default, without breaking consumers that pin a version on purpose.
 - Reminders must carry metadata only, never the value.
-- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume (Workers Paid is needed for arbitrary recipients; Email Sending to verified destination addresses is free on every plan; on Paid, 3,000 emails per month are included then $0.35 per 1,000: https://developers.cloudflare.com/email-service/platform/pricing/ and https://developers.cloudflare.com/email-service/platform/limits/. D1 on Paid: first 25 billion rows read and 50 million rows written per month included, then $0.001/million read and $1.00/million written, https://developers.cloudflare.com/d1/platform/pricing/. KV on Paid: 10 million reads and 1 million writes per month included, then $0.50 and $5.00 per million, https://developers.cloudflare.com/kv/platform/pricing/.) [UNVERIFIED: expected volume not estimated, so total cost is unchecked; Email Sending beta status not confirmed on the pages read].
+- Simple to explain and to run on a small Cloudflare footprint; cheap at low volume (Workers Paid is needed for arbitrary recipients; Email Sending to verified destination addresses is free on every plan; on Paid, 3,000 emails per month are included then $0.35 per 1,000: https://developers.cloudflare.com/email-service/platform/pricing/ and https://developers.cloudflare.com/email-service/platform/limits/. Durable Objects pricing is per request, duration and storage, https://developers.cloudflare.com/durable-objects/platform/pricing/. KV on Paid: 10 million reads and 1 million writes per month included, then $0.50 and $5.00 per million, https://developers.cloudflare.com/kv/platform/pricing/.) [UNVERIFIED: expected volume not estimated, so total cost is unchecked; Email Sending beta status not confirmed on the pages read].
 - Behaviour must be the same for web, CLI and machine clients.
 
 ## Considered Options
@@ -58,7 +58,7 @@ Use Workers KV for both the versions and the pointer.
 
 Choose **Option B**, with server-side envelope encryption (the approach fixed elsewhere in this project) and the following rules.
 
-**Storage.** Versions live in D1 as rows: `secret_id`, `version_no` (monotonic per secret), the encrypted record fields from ADR-0004 (`v`, `kid`, `wrappedDek`, `dekIv`, `ciphertext`, `valueIv`; ADR-0004 owns that format), `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one D1 batch; batched statements run as a SQL transaction and a failing statement rolls back the whole sequence (https://developers.cloudflare.com/d1/worker-api/d1-database/). Note an old @cloudflare/d1 README said the opposite; current docs are authoritative. Explicit BEGIN/COMMIT are not allowed, and a batch cannot read-then-compute-then-write. A Durable Object per secret may serialise writes instead if D1 batching is not enough (a Durable Object serialises requests to one instance) (https://developers.cloudflare.com/durable-objects/); that is a fallback, not the default.
+**Storage.** Versions live as rows in tenant Durable Object storage (ADR-0003): `secret_id`, `version_no` (monotonic per secret), the encrypted record fields from ADR-0004 (`v`, `kid`, `wrappedDek`, `dekIv`, `ciphertext`, `valueIv`; ADR-0004 owns that format), `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one `ctx.storage.transactionSync()` call in the tenant object, so both commit or neither does (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). The read of the current pointer and both writes run inside that one synchronous transaction, so no other request can change them in between.
 
 **Reads.** A consumer addresses a secret in one of three ways:
 1. `current` (default): resolves the pointer at read time and returns the value of the current version, to the authorised caller only. The value is never written to logs or audit events.
@@ -87,7 +87,7 @@ Good:
 
 Bad:
 - More rows and ciphertext at rest than Option A; storage cost grows with rotation frequency until purge runs.
-- Atomic pointer moves depend on the D1 transaction or Durable Object behaviour, which must be tested.
+- Atomic pointer moves depend on the Durable Object transaction behaviour, which must be tested.
 - Three addressing modes (`current`, pinned, alias) are more to document than one.
 
 Risks:
@@ -108,7 +108,7 @@ Risks:
 ## References
 
 - ADR-0004 (envelope encryption and key handling) in this repository's `docs/adr/` directory.
-- Cloudflare D1 transactions and batch semantics (https://developers.cloudflare.com/d1/worker-api/d1-database/).
+- Cloudflare Durable Objects SQLite storage API and transactions (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/).
 - Cloudflare Workers Cron Triggers (https://developers.cloudflare.com/workers/configuration/cron-triggers/).
 - Cloudflare Durable Objects consistency model (https://developers.cloudflare.com/durable-objects/).
 - Cloudflare Workers KV consistency model (https://developers.cloudflare.com/kv/concepts/how-kv-works/).
