@@ -61,6 +61,31 @@ Do not ask for a token. Add the Worker's name to `workers` under `githubTokens` 
 
 ### The deploy workflow in your repository
 
+A Worker with its `wrangler.toml` at the root and `bun test` tests needs only this. The shared workflow tests, updates D1, deploys, checks the live address and rolls back a broken deploy ([why](https://github.com/flisk-sh/.github/blob/main/docs/adr/0002-worker-deploys.md)):
+
+```yaml
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  repository_dispatch:
+    types: [deploy-token-rotated]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    uses: flisk-sh/.github/.github/workflows/deploy-worker.yml@main
+    with:
+      url: https://example.flisk.si
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+A repository that needs a GitHub `environment` or steps of its own writes its own job, and runs its deploy command through [`actions/safe-deploy`](https://github.com/flisk-sh/.github/blob/main/docs/adr/0001-release-and-rollback.md):
+
 ```yaml
 on:
   push:
