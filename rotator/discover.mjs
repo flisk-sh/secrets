@@ -118,9 +118,16 @@ export const copyTargets = (entry) => (entry.copy_to ?? []).map((c) => (typeof c
 export function configDirs(workflows) {
   const dirs = new Set();
   for (const w of workflows) {
-    for (const m of w.matchAll(/^\s*directory:\s*["']?([\w./-]+?)["']?\s*(?:#.*)?$/gm)) {
-      const dir = m[1].replace(/^\.\//, "").replace(/\/+$/, "");
-      if (dir && !dir.startsWith("/") && !dir.split("/").includes("..")) dirs.add(dir);
+    for (const line of w.split("\n")) {
+      const text = line.trim();
+      if (!text.startsWith("directory:")) continue;
+      // The value, without a trailing comment, quotes, a leading ./ or trailing slashes. Plain string steps, no backtracking.
+      let dir = text.slice("directory:".length).split("#")[0].trim();
+      if (dir.startsWith('"') || dir.startsWith("'")) dir = dir.slice(1);
+      if (dir.endsWith('"') || dir.endsWith("'")) dir = dir.slice(0, -1);
+      if (dir.startsWith("./")) dir = dir.slice(2);
+      while (dir.endsWith("/")) dir = dir.slice(0, -1);
+      if (/^[\w./-]+$/.test(dir) && !dir.startsWith("/") && !dir.split("/").includes("..")) dirs.add(dir);
     }
   }
   return [...dirs];
