@@ -1,7 +1,7 @@
 # ADR-0017: Environments, Wrangler Configuration, CI/CD, Secret Bootstrap, Migrations, and Rollout
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -64,7 +64,7 @@ We choose **Option B**.
 
 1. An operator creates the environment's KEK with a `secrets bootstrap kek` command run from a trusted machine. The command generates 256 random bits locally, writes them to the environment's Secrets Store entry through an API token that has Secrets Store write permission only (Account Secrets Store Edit; https://developers.cloudflare.com/secrets-store/integrations/workers/), and prints a fingerprint (not the key) for the runbook.
 2. The operator writes the offline break-glass copy required by ADR-0005 on the same occasion. The bootstrap command refuses to proceed unless the operator confirms that step.
-3. The Worker reads the KEK only through its binding. Its startup code records the `kekId` and refuses to serve writes if the id is missing.
+3. The Worker reads the KEK only through its binding. Its startup code records the `kid` and refuses to serve writes if the id is missing.
 4. CI never receives a KEK, a KEK-writing token, or a copy of the break-glass material. CI tokens can deploy Workers, run D1 migrations, and read non-secret config.
 5. Other vault secrets (for example the Flisk Account OAuth client secret and the Turnstile secret, if used) are added the same way through a bootstrap command, and are never typed into a file in the repository.
 

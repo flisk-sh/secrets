@@ -1,6 +1,6 @@
 # ADR-0012: Secret versions, soft delete and restore, rotation reminders, and expiry
 
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Status
 
@@ -35,7 +35,7 @@ Keep one row per secret. Rotation overwrites the value. Every write and delete g
 
 ### Option B: Immutable versions with a current pointer (recommended)
 
-Each write creates a new immutable version row with its own ciphertext, nonce and key reference. The secret row holds a pointer to the current version. Rotation moves the pointer; rollback moves it back. Deletes are soft: they set a tombstone and keep versions until a purge job runs.
+Each write creates a new immutable version row with its own encrypted record, as defined in ADR-0004. The secret row holds a pointer to the current version. Rotation moves the pointer; rollback moves it back. Deletes are soft: they set a tombstone and keep versions until a purge job runs.
 
 - Pros: rollback is a pointer move. Old versions can be given their own expiry. The history is a natural place for audit and reminders. The model is easy to explain.
 - Cons: more ciphertext at rest and more rows. Old versions must be purged on a schedule, or the "never stored unencrypted" and retention rules become hard to honour. Pointer updates must be atomic with version creation.
@@ -58,7 +58,7 @@ Use Workers KV for both the versions and the pointer.
 
 Choose **Option B**, with server-side envelope encryption (the approach fixed elsewhere in this project) and the following rules.
 
-**Storage.** Versions live in D1 as rows: `secret_id`, `version_no` (monotonic per secret), `ciphertext`, `nonce`, `key_id`, `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one D1 batch; batched statements run as a SQL transaction and a failing statement rolls back the whole sequence (https://developers.cloudflare.com/d1/worker-api/d1-database/). Note an old @cloudflare/d1 README said the opposite; current docs are authoritative. Explicit BEGIN/COMMIT are not allowed, and a batch cannot read-then-compute-then-write. A Durable Object per secret may serialise writes instead if D1 batching is not enough (a Durable Object serialises requests to one instance) (https://developers.cloudflare.com/durable-objects/); that is a fallback, not the default.
+**Storage.** Versions live in D1 as rows: `secret_id`, `version_no` (monotonic per secret), the encrypted record fields from ADR-0004 (`v`, `kid`, `wrappedDek`, `dekIv`, `ciphertext`, `valueIv`; ADR-0004 owns that format), `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one D1 batch; batched statements run as a SQL transaction and a failing statement rolls back the whole sequence (https://developers.cloudflare.com/d1/worker-api/d1-database/). Note an old @cloudflare/d1 README said the opposite; current docs are authoritative. Explicit BEGIN/COMMIT are not allowed, and a batch cannot read-then-compute-then-write. A Durable Object per secret may serialise writes instead if D1 batching is not enough (a Durable Object serialises requests to one instance) (https://developers.cloudflare.com/durable-objects/); that is a fallback, not the default.
 
 **Reads.** A consumer addresses a secret in one of three ways:
 1. `current` (default): resolves the pointer at read time and returns the value of the current version, to the authorised caller only. The value is never written to logs or audit events.
