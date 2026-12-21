@@ -1,7 +1,7 @@
 # ADR-0015: CLI and SDK, Local Env-Var Injection, and Browser Integration
 
 - Status: Proposed
-- Date: 2026-12-20
+- Date: 2026-12-21
 
 ## Context
 
@@ -67,7 +67,7 @@ We choose **Option B**, with Option C and Option D rejected.
 1. **CLI.** One binary, `secrets`, with `get`, `set`, `list`, `rotate`, and `run`. The `run` subcommand fetches the named secrets, passes them in the child process environment, and exits with the child's exit code. It never writes a secret to a file, never prints a value unless `get` is called explicitly with `--reveal`, and refuses to run if the target path is inside a directory that looks like a checked-in repository and the secret would be written there by a wrapper script. Machine tokens come from ADR-0008; human sessions use the device flow from ADR-0007.
 2. **Local env-var injection for development.** `secrets run --env dev -- npm run dev` is the recommended pattern. We do not generate `.env` files. A file export is opt-in only and never the default: if a user explicitly asks for one, the CLI writes it with mode 0600, prints a warning, and records an audit event (ADR-0011). Shell history is protected by never accepting a value as a command argument; `set` reads from stdin or a prompt.
 3. **SDK.** A single package with one function for each operation, a typed error model, and a `redact()` helper used by our own logging. Values are returned as opaque wrapper objects whose `toString()` and JSON serialisation return `[redacted]`. Callers must call `.reveal()` to get the plaintext, which makes accidental logging visible in code review.
-4. **Browser integration.** The Flisk browser asks the user, per origin, whether a site may request a named secret. On approval, the browser obtains a token scoped to that origin and secret set, with a lifetime measured in minutes (exact value set in ADR-0008). The browser uses the token in two ways only: fill a field the user has selected, or make one authenticated request from the browser's own network context. Page scripts never see the token or the plaintext.
+4. **Browser integration.** The Flisk browser asks the user, per origin, whether a site may request a named secret. On approval, the browser obtains a token in the ADR-0009 vocabulary, minted from the user's own grant: one project and environment, a name prefix equal to the approved secret's full name, the `reveal` action, and the `origin` constraint set to that origin. The prefix also matches longer names, so the consent prompt lists every secret it matches. A reveal with the token follows the human rules of ADR-0009, step-up included. Its lifetime is measured in minutes (exact value set in ADR-0008). The browser uses the token in two ways only: fill a field the user has selected, or make one authenticated request from the browser's own network context. Page scripts never see the token or the plaintext.
 5. **Passkeys.** The Flisk browser stores passkey private keys in the platform authenticator and never sends them to secrets. secrets may store only public metadata about a passkey (for example a label and a creation time) and, where ADR-0006 allows, a PRF-wrapped blob that the client decrypts locally. We do not implement passkey sync in this ADR.
 6. **Not in scope.** Browser autofill of arbitrary form fields without user action, bulk export from the browser, and any SDK feature that returns plaintext without `.reveal()`.
 

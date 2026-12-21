@@ -1,7 +1,7 @@
 # ADR-0009: Authorization model: projects, environments, roles, sharing, and default-deny policy evaluation
 
 Status: Proposed
-Date: 2026-12-20
+Date: 2026-12-21
 
 ## Context
 
@@ -37,7 +37,7 @@ Roles (owner, admin, editor, reader, viewer) are granted on a project and option
 - Good, because a grant can be scoped to `prod` only.
 - Good, because humans and machines share one grant table and one evaluator.
 - Bad, because roles tend to grow, and an almost-right role pushes people into the wrong one.
-- Bad, because it cannot express "read `db-*` secrets in staging" without new roles.
+- Bad, because it cannot express "reveal `db-*` secrets in staging" without new roles. The decision adds an optional name prefix to machine grants for this case (C7).
 
 ### Option C: Attribute- or path-based policy language (ABAC or Cedar-style policies)
 
@@ -54,32 +54,38 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 **Model.**
 
 - Resource hierarchy: `account -> project -> environment -> secret`. Secrets never exist outside an environment.
+- Scope vocabulary (C7 in `CONFLICTS-AND-OPEN-QUESTIONS.md`). Humans and machines use these words, and nothing else, for what a grant or a token allows:
+  - Resource: a project, a set of environments, and an optional secret name prefix. With no prefix, the resource is every secret in those environments. A prefix is a plain string match on the start of a name, so `db-password` also matches `db-password-old`.
+  - Actions: `list` (secret names in the resource), `read` (one secret's metadata: name, version numbers, state, updated time), `reveal` (decrypt and return a value), `write` (create, update or delete a value).
+  - Constraints: `version=current` (`reveal` returns only the current version, ADR-0012; `list` and `read` are not limited) and `origin` (one web origin, for Flisk browser tokens, ADR-0015).
+  - `read` is not `reveal`. `read` never returns a value. Only `reveal` returns plaintext.
 - Roles on a project, each optionally narrowed to a set of environments:
-  - `viewer`: list secret names and metadata (name, version number, updated time). No values.
-  - `reader`: viewer plus reveal (decrypt and return) values.
-  - `editor`: reader plus create, update and delete secret values.
+  - `viewer`: `list` and `read`. No values.
+  - `reader`: viewer plus `reveal`.
+  - `editor`: reader plus `write`.
   - `admin`: editor plus manage grants and machine principals for the environments it covers. Admins cannot grant more than they hold.
   - `owner`: admin plus delete the project and transfer ownership. A project has at least one owner.
-- Environment flags: `prod` is marked `protected`. `reveal` and `delete` always require a recent step-up (see ADR-0007) for humans, in every environment. On a protected environment, `write` also requires step-up for humans, and `reveal` and `write` require a token with an explicit `prod` scope for machines. Other environments do not require step-up for `write`. Step-up applies to humans only. Which machine scopes may `delete` is decided under C7.
-- Principals: a human (Flisk Account subject) or a machine identity (ADR-0008), which may hold `reader` or `editor` only.
+- Environment flags: `prod` is marked `protected`. `reveal` and delete (a `write`) always require a recent step-up (see ADR-0007) for humans, in every environment. On a protected environment, every `write` also requires step-up for humans, and `reveal` and `write` by a machine require a token whose resource lists `prod` by name. Other environments do not require step-up for other writes. Step-up applies to humans only.
+- Machine principals never delete. A machine `editor`'s `write` creates and updates values only.
+- Principals: a human (Flisk Account subject) or a machine identity (ADR-0008), which may hold `reader` or `editor` only. A machine identity's grant may also carry a name prefix and the `version=current` constraint. Prefixes are for CI, for example `db-` for the secrets one job needs.
 
 **Sharing.**
 
 - A human is added to a project by an admin by Flisk Account identifier or GitHub login. The invitee must accept. Invitations expire after a fixed period (this is a service decision, not a Cloudflare limit).
-- Grants are per project and per environment, never per secret in v1. Sharing is a grant to a Flisk Account identity, never a shared password or public link.
+- Grants are per project and per environment, never per secret in v1. A machine grant may be narrowed by a name prefix; human grants are not. A Flisk browser token (ADR-0015) is minted from a human's own grant and is narrower: one prefix, `reveal` only, and `origin`. Sharing is a grant to a Flisk Account identity, never a shared password or public link.
 
 **Least privilege and default deny.**
 
-- A new principal has no grants. Creating a project grants `owner` to its creator only. Machine identities are bound to one project, one environment set and one role, and are never widened; a new scope needs a new identity.
+- A new principal has no grants. Creating a project grants `owner` to its creator only. Machine identities are bound to one project, one environment set, one role and an optional prefix, and are never widened; a new scope needs a new identity.
 
 **Policy evaluation.** The Worker evaluates every request with this order:
 
 1. Authenticate the caller (session or machine token). Failure returns 401.
 2. Resolve project, environment and secret. Unknown targets get the same response as forbidden, so existence does not leak.
-3. Keep the principal's grants for that project whose environments include the target.
+3. Keep the principal's grants for that project whose environments include the target and whose prefix, if any, matches the secret name.
 4. Permissions are the union of role permissions from those grants. Explicit `deny` rules remove permissions and always win.
-5. If the requested action is not in the permissions, deny. There is no fallback allow.
-6. For `reveal` and `delete`, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and the `prod` token scope (machines). Failure returns a distinct "step-up required" response.
+5. If the requested action is not in the permissions, deny. Deny a delete by a machine principal. Deny a request that breaks the token's constraints (`version=current`, `origin`). There is no fallback allow.
+6. For `reveal` and `delete`, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and a token whose resource lists `prod` (machines). Failure returns a distinct "step-up required" response.
 7. Write an audit record (`actor_ref` for the principal, ADR-0011; action, target, decision, rule id, time). It never contains a secret value.
 
 The evaluator is a pure function of (principal, grants, action, target, context), so it is unit-tested with a table of cases, including default-deny cases.

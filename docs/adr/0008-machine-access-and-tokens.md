@@ -1,7 +1,7 @@
 # ADR-0008: Machine access via scoped, short-lived tokens
 
 Status: Proposed
-Date: 2026-12-20
+Date: 2026-12-21
 
 ## Context
 
@@ -17,7 +17,7 @@ Identity for humans comes from Flisk Account (GitHub sign-in, short-lived signed
 - Short expiry for anything that can read a plaintext value, so a leaked token has a small window.
 - Revocation must take effect quickly, not "after the cache expires".
 - Scopes that match how people think: a project, a set of secrets, a set of actions.
-- Every read is attributable to one principal and one scope in the audit log.
+- Every read and reveal is attributable to one principal and one scope in the audit log.
 - Few moving parts: the design must run on the same Cloudflare primitives as the rest of the service.
 
 ## Considered Options
@@ -77,7 +77,7 @@ Adopt Option D.
 
 **Bootstrap credential.** Each principal has one bootstrap credential, shown once at creation. Only a keyed hash is stored, in tenant Durable Object storage (ADR-0003). It can call exactly one endpoint, the token exchange, and cannot read secrets. Rotating it creates a new one and revokes the old one in the same write.
 
-**Scopes.** A scope is a tuple of project, secret selector, environment, and actions. The selector is either one named secret or a prefix pattern within the project. Actions are a small fixed set: `read`, `write`, `list`. Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
+**Scopes.** A scope uses the vocabulary of ADR-0009: a resource (project, environment, optional secret name prefix), actions (`list`, `read`, `reveal`, `write`) and constraints (`version=current`). `read` returns metadata only; a token needs `reveal` to get a value. There is no per-secret scope in v1; a prefix (a plain string match, ADR-0009) narrows it. The scope comes from the principal's grant (`reader` or `editor`, ADR-0009). A machine token never deletes (ADR-0009). Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
 
 **Access tokens.** The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret. Secrets Store bindings are read with an async `get()` and secrets are account-level (https://developers.cloudflare.com/secrets-store/integrations/workers/) The Secrets Store overview page labels it "Available in open beta" (https://developers.cloudflare.com/secrets-store/, checked 2026-12-05), so a beta dependency holds the token-signing key; keeping the Worker-secret fallback is therefore required, not optional. Token values never contain secret values.
 
@@ -85,7 +85,7 @@ Adopt Option D.
 
 **Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the principal's record in tenant Durable Object storage as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
 
-**Reads.** A read returns plaintext only after scope and revocation checks pass. The response is written to the audit log with the salted actor reference for the principal and token `jti` (ADR-0011), scope and secret id. Plaintext is never written to logs, traces, or error messages.
+**Reveals.** A reveal returns plaintext only after scope and revocation checks pass. The response is written to the audit log with the salted actor reference for the principal and token `jti` (ADR-0011), scope and secret id. Plaintext is never written to logs, traces, or error messages.
 
 **Limits and abuse.** Each principal has a request rate limit and a failed-authentication counter. Repeated failures lock the principal and notify its creator. Exact numbers are set in configuration, not in this ADR.
 
@@ -113,10 +113,10 @@ Risks:
 ## Open Questions
 
 - Should bootstrap credentials expire by default, and after how long?
-- Is a per-secret scope needed at launch, or is per-prefix enough?
+- Settled by C7: per-prefix is enough at launch; there is no per-secret scope in v1 (ADR-0009).
 - Which Ed25519 implementation runs in the Workers runtime without extra dependencies Per https://developers.cloudflare.com/workers/runtime-apis/web-crypto/ the standard `Ed25519` algorithm (Secure Curves, supports sign/verify, generateKey, import/exportKey) is supported and is the one to use; the legacy `NODE-ED25519` name with `namedCurve` is also supported but non-standard, and only that legacy variant is documented as not supporting raw import of private keys. [UNVERIFIED: the page does not state which private-key import formats (pkcs8 or jwk versus raw) the standard `Ed25519` accepts; test before relying on it]?
 - Should OIDC federation (Option E) ship in the first release or after the first real users?
-- How does a principal read a secret it has `write` but not `read` on, if at all? Current answer: it cannot.
+- Settled by C7: a principal with `write` but not `reveal` cannot get the value. Machine roles are `reader` or `editor` (ADR-0009), and both include `reveal`.
 - What is the minimum token lifetime, and do we allow longer lifetimes for offline batch jobs?
 
 ## References

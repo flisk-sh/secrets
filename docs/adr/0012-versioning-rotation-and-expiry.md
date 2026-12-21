@@ -1,6 +1,6 @@
 # ADR-0012: Secret versions, soft delete and restore, rotation reminders, and expiry
 
-- Date: 2026-12-20
+- Date: 2026-12-21
 
 ## Status
 
@@ -60,12 +60,12 @@ Choose **Option B**, with server-side envelope encryption (the approach fixed el
 
 **Storage.** Versions live as rows in tenant Durable Object storage (ADR-0003): `secret_id`, `version_no` (monotonic per secret), the encrypted record fields from ADR-0004 (`v`, `kid`, `wrappedDek`, `dekIv`, `ciphertext`, `valueIv`; ADR-0004 owns that format), `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one `ctx.storage.transactionSync()` call in the tenant object, so both commit or neither does (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). The read of the current pointer and both writes run inside that one synchronous transaction, so no other request can change them in between.
 
-**Reads.** A consumer addresses a secret in one of three ways:
+**Reads.** A consumer addresses a secret in one of three ways. In this ADR a read that returns a value is the `reveal` action of ADR-0009; metadata is `read`.
 1. `current` (default): resolves the pointer at read time and returns the value of the current version, to the authorised caller only. The value is never written to logs or audit events.
 2. Pinned version (`version_no`): returns exactly that version, even if superseded, unless it is expired or deleted.
 3. Label alias (for example `prod`): a named pointer that owners move explicitly, independent of rotation. Aliases are mutable pointers to versions and carry no value of their own.
 
-A `current` read never returns a superseded version. A pinned read of a superseded version is allowed and recorded as an audit event that carries no value, so owners can see who depends on old values. Machine tokens may be scoped to `current` only, which is the recommended default for CI and services.
+A `current` read never returns a superseded version. A pinned read of a superseded version is allowed and recorded as an audit event that carries no value, so owners can see who depends on old values. Machine tokens may carry the `version=current` constraint (ADR-0009), which is the recommended default for CI and services. With it, a pinned or alias reveal that does not resolve to the current version is denied.
 
 **Rotation.** Writing a new value creates a new version and moves `current`. The previous version becomes `superseded` and remains readable for a configurable grace period (proposed default: 24 hours) so in-flight deploys do not fail. After the grace period, `superseded` versions are readable only by pinned reads. Rollback is "set `current` to an earlier version", which is audited like any other change.
 
