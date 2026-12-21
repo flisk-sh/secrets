@@ -32,6 +32,7 @@ Decided: recommended vocabulary in ADR-0009; `read` is not `reveal` (`read` is m
 
 **C8. Token issuer and proof of possession (ADR-0007, 0008, 0010, 0014, 0018).** ADR-0010 says bearer tokens come from Flisk Account; ADR-0007/0008 say secrets issues its own sessions and Ed25519 tokens. ADR-0014 says machine refresh uses proof of possession "see ADR-0008", but ADR-0008 has only a bootstrap-credential exchange. ADR-0018 says tokens are stored as a hash; ADR-0008 hashes only the bootstrap credential.
 Resolution: Flisk Account is identity provider only; secrets is token issuer. Add proof of possession to ADR-0008 or change ADR-0014. Clarify what is hashed.
+Decided: Flisk Account is identity provider only and secrets issues every token; change ADR-0014 (no proof of possession in v1); only bootstrap credentials and refresh tokens are stored, as keyed hashes / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C9. Audit location and pseudonymisation (ADR-0003, 0011, 0016, 0018).** ADR-0003 keeps audit in the tenant DO, ADR-0011 in D1. ADR-0018 tombstones actor ids on deletion, which would break the ADR-0011 hash chain if the actor field is hashed.
 Resolution: follow C1; define the hashed content so pseudonymisation does not invalidate the chain (hash a salted actor reference, or write a signed redaction record).

@@ -4,7 +4,7 @@
 
 Proposed
 
-Date: 2026-12-20
+Date: 2026-12-21
 
 ## Context
 
@@ -57,7 +57,7 @@ Passkeys are the default. GitHub sign-in through Flisk Account is offered as a s
 Choose Option D.
 
 - **Primary: passkeys.** WebAuthn with discoverable credentials and user verification required. Enrolment requires at least one passkey or TOTP, and the UI encourages two.
-- **Federated: GitHub via Flisk Account.** A GitHub identity links to exactly one secrets user. Linking a new sign-in method requires an existing authenticated session with step-up.
+- **Federated: GitHub via Flisk Account.** Flisk Account is the identity provider only: it tells secrets who signed in. secrets then issues its own session and access tokens (below); it never accepts a Flisk Account token as an API credential. A GitHub identity links to exactly one secrets user. Linking a new sign-in method requires an existing authenticated session with step-up.
 - **Fallback: TOTP** (RFC 6238) for users without a passkey-capable device. TOTP seeds are encrypted at rest with the same envelope scheme used for stored secrets and are never logged.
 - **Recovery:** no email-based reset. Recovery requires a second registered method. If none remains, an operator-run recovery with out-of-band verification is performed and audited.
 
@@ -66,7 +66,7 @@ Choose Option D.
 - Access token: 15 minutes, signed, bound to a server-side session ID.
 - Session: 12 hours absolute and 30 minutes idle. The session record is server-side so it can be revoked immediately.
 - Cookie: `HttpOnly`, `Secure`, `SameSite=Strict`, with a host-prefixed name.
-- Refresh rotates the session ID. Reuse of an old refresh token revokes the whole session family.
+- Refresh rotates the session ID. Reuse of an old refresh token revokes the whole session family. The server keeps only keyed hashes of session IDs and refresh tokens, never their values.
 
 **Step-up for reveal, delete and protected writes:**
 
