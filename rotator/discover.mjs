@@ -177,6 +177,7 @@ export async function discover({ config, runGh, zoneNames, log, mask = actionsMa
   const listed = (await all(`orgs/${d.org}/repos?type=all`)).filter((r) => !r.archived && !r.fork && r.full_name !== home);
   // Before any line below can name one: the full name, and the name alone, which is also the id of its targets.
   const hidden = listed.filter((r) => r.private);
+  const isPrivate = new Set(hidden.map((r) => r.full_name));
   for (const r of hidden) for (const value of new Set([r.full_name, r.full_name.split("/")[1]])) mask(value);
   const repos = listed.map((r) => r.full_name);
   const scanned = await pool(repos, 8, async (repo) => {
@@ -218,6 +219,7 @@ export async function discover({ config, runGh, zoneNames, log, mask = actionsMa
         else if ((lockedRepos.has(lower) && environmentsOf(deploys)?.length) || (await trustworthy(repo))) {
           for (const target of deriveTargets({ repo, workflows: deploys, wrangler, zoneNames, secret: d.cloudflare_secret })) {
             if (ids.has(target.id)) target.id = `${target.id}-auto`;
+            if (isPrivate.has(repo)) target.private = true;
             ids.add(target.id);
             config.targets.push(target);
             added.targets.push(target);

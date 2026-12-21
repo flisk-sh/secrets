@@ -27,6 +27,7 @@ const API = "https://api.cloudflare.com/client/v4";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const PREFIX = "rotator/";
+const ACCOUNT_ID_SECRET = "CLOUDFLARE_ACCOUNT_ID";
 const ZONE_SCOPE = "com.cloudflare.api.account.zone";
 const ACCOUNT_SCOPE = "com.cloudflare.api.account";
 
@@ -306,6 +307,17 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       if (/HTTP 404/.test(error.stderr ?? "")) return null;
       throw error;
     }
+  }
+
+  /**
+   * A private repository gets no organization secrets on the GitHub Free plan, so its account ID is stored next to its
+   * token (ADR-0032). One that is already there is left alone.
+   */
+  async function addAccountId(target, dryRun) {
+    if ((await secretWrittenAt({ ...target, secret: ACCOUNT_ID_SECRET })) !== null) return;
+    const where = target.environment ? ["--env", target.environment] : [];
+    if (!dryRun) await runGh(["secret", "set", ACCOUNT_ID_SECRET, "--repo", target.repo, ...where], { input: await accountOf() });
+    log(`${target.id}: ${dryRun ? "would set" : "set"} ${ACCOUNT_ID_SECRET} in ${target.repo}`);
   }
 
   /** Every token this tool made for one target, newest first. Tokens made by hand never match the name. */
@@ -681,6 +693,8 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           continue;
         }
         try {
+          // First, so that a deploy started below already has it, and a repository that keeps its own token gets it too.
+          if (target.private) await addAccountId(target, dryRun);
           const { reason, stale, age } = await decide(target, tokens, force);
           // A repository found by discovery that already has a secret made by hand keeps it: replacing it with a token
           // derived from its Wrangler config could break a deploy that needs more. Delete that secret to hand it over.
