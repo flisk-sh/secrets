@@ -34,6 +34,7 @@ Resolution: Flisk Account is identity provider only; secrets is token issuer. Ad
 
 **C9. Audit location and pseudonymisation (ADR-0003, 0011, 0016, 0018).** ADR-0003 keeps audit in the tenant DO, ADR-0011 in D1. ADR-0018 tombstones actor ids on deletion, which would break the ADR-0011 hash chain if the actor field is hashed.
 Resolution: follow C1; define the hashed content so pseudonymisation does not invalidate the chain (hash a salted actor reference, or write a signed redaction record).
+Decided: hash a salted actor reference; audit stays in tenant Durable Object storage / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C10. Superseded version reads (ADR-0001, 0012).** ADR-0012 says superseded versions stay readable for a grace period but a `current` read never returns one. ADR-0001 says old versions stay readable until destroyed, while ADR-0012 adds expiry and purge.
 Resolution: during the grace period, pinned and alias reads succeed and `current` never resolves to a superseded version. Update ADR-0001 to "until destroyed or expired". This is partly wording but touches semantics, so not auto-fixed.

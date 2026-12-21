@@ -85,7 +85,7 @@ Adopt Option D.
 
 **Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the principal's record in tenant Durable Object storage as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
 
-**Reads.** A read returns plaintext only after scope and revocation checks pass. The response is written to the audit log with principal, scope, secret id, and token `jti`. Plaintext is never written to logs, traces, or error messages.
+**Reads.** A read returns plaintext only after scope and revocation checks pass. The response is written to the audit log with the salted actor reference for the principal and token `jti` (ADR-0011), scope and secret id. Plaintext is never written to logs, traces, or error messages.
 
 **Limits and abuse.** Each principal has a request rate limit and a failed-authentication counter. Repeated failures lock the principal and notify its creator. Exact numbers are set in configuration, not in this ADR.
 
@@ -95,7 +95,7 @@ Good:
 
 - A leaked access token is useful for minutes and can be stopped immediately.
 - Compromising one machine principal exposes one project's scoped secrets, not the account.
-- Audit entries name a principal and a token, so "who read this" has an answer.
+- Audit entries refer to a principal and a token through `actor_ref` (ADR-0011), so "who read this" has an answer.
 - Humans and machines share one verifier design, which reduces code to review.
 
 Bad:

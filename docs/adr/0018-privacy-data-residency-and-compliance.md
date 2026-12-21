@@ -5,7 +5,7 @@
 
 ## Context
 
-secrets stores secrets for people and machines. Most of what it stores is ciphertext (ADR-0004), but the service also holds personal data around those secrets: identity from GitHub sign-in through Flisk Account (ADR-0007), machine token metadata (ADR-0008), audit entries that name the actor (ADR-0011), and network metadata used for rate limiting and abuse protection (ADR-0014). A privacy position has to say what personal data exists, where it sits, how long it stays, how it is deleted, and what we will not promise.
+secrets stores secrets for people and machines. Most of what it stores is ciphertext (ADR-0004), but the service also holds personal data around those secrets: identity from GitHub sign-in through Flisk Account (ADR-0007), machine token metadata (ADR-0008), audit entries that refer to the actor (ADR-0011), and network metadata used for rate limiting and abuse protection (ADR-0014). A privacy position has to say what personal data exists, where it sits, how long it stays, how it is deleted, and what we will not promise.
 
 Three facts shape the options. First, the secret values are customer content: we encrypt them and do not inspect them, but a user may store personal data inside a secret. Second, Cloudflare Workers run close to the requester, while D1, R2, and Durable Objects have their own placement behaviour, so "where the data lives" and "where the code runs" are different questions. Third, this is a small project run by one owner. Any promise we make must be one we can keep with a runbook.
 
@@ -59,14 +59,14 @@ Concretely:
 1. **Personal data inventory.** The following are personal data and are stored; everything else is out of scope:
    - Account identity from GitHub sign-in: GitHub login, numeric user ID, and email only if the user shares it with us. Name is not stored.
    - Session and token metadata: token ID, subject, scope, issue and expiry times, and last-used time. The token value is never stored, only a hash [UNVERIFIED: internal cross-reference, hash scheme to be checked against ADR-0008].
-   - Audit entries: actor ID, action, secret name or ID, timestamp, and source IP truncated to a network prefix. Audit entries never include secret values.
+   - Audit entries: a salted actor reference that resolves to the actor ID while the account exists (ADR-0011), action, secret name or ID, timestamp, and source IP truncated to a network prefix. Audit entries never include secret values.
    - Rate-limit and abuse counters: keyed by a salted hash of IP and account ID, with a short time-to-live (ADR-0014).
    - Secret contents: encrypted. We treat them as customer content and do not read them outside a user-initiated request. Plaintext secret values are never written to logs, audit entries, or error messages, and are returned only in response to an authenticated, user-initiated read.
 2. **Residency.** Each deployment declares its storage region in its configuration file and in the privacy page. Storage bindings use location hints that match that region (https://developers.cloudflare.com/d1/configuration/data-location/). Where available, use a jurisdiction (`eu`) rather than a hint, since a hint is not binding. The privacy page says that request handling and network transit happen at Cloudflare's edge and are not pinned to the region.
 3. **Jurisdiction.** The owner's own deployment picks the jurisdiction that fits the owner. We publish the region we use and the subprocessor list we rely on, and we do not write our own list.
 4. **Retention** (figures are proposals, to be confirmed):
    - Audit entries: kept for a fixed period, then deleted, except entries needed to prove a deletion happened (see point 5). Period is an open question.
-   - Session and token metadata: kept while the token is live, then for a short tail so audit entries still resolve. Tail length is an open question.
+   - Session and token metadata: kept while the token is live, then for a short tail. Tail length is an open question.
    - Rate-limit and abuse counters: expire within minutes to hours, as set by the counter design.
    - Access and platform logs: kept for the shortest period the platform allows. Workers Logs retain data for at most 7 days, and the page documents no setting for a shorter period; only `invocation_logs = false` and `head_sampling_rate` reduce volume. Cloudflare-stored Workers Logs follow the account's Customer Metadata Boundary when one is configured, otherwise they may be stored in core data centers globally (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
    - Backups: follow the retention in ADR-0013. A deleted record is removed from live storage at once and from backups when the backup expires. The notice says this.
@@ -74,7 +74,7 @@ Concretely:
    - Revoke all tokens and sessions immediately.
    - Destroy every wrapped DEK of the account. ADR-0004 gives each secret version its own DEK, so this means deleting the wrapped-DEK rows of all the account's versions. There is no per-account key.
    - Delete the live rows for secrets, versions, token metadata, and identity.
-   - Replace the actor ID in past audit entries with a tombstone value, and keep the action, timestamp, and resource ID so the security record stays meaningful. Whether this is enough for a given legal request is an open question.
+   - Delete the account's actor keys and actor rows in every tenant object it acted in (ADR-0011). Past audit entries keep their actor reference, action, timestamp, and resource ID, so the security record stays meaningful and the hash chain still verifies, but the reference no longer resolves to the person. This is pseudonymisation, not anonymisation: the account's past entries stay linked to each other. Copies of the keys in backups go when the backup expires (point 4). No audit entry is rewritten. Whether this is enough for a given legal request is an open question.
    - Confirm deletion by email to the address on file, if one exists, and record the deletion request itself in the audit log.
 6. **Data subject requests.** Access and export use the encrypted export feature in ADR-0013. A request for a copy of the identity and audit data is answered by a documented export of those fields. Requests are handled by hand by the owner, with a runbook and a response target to be set.
 7. **Government and third-party requests.** We will disclose only what we hold. Secret values are ciphertext without the KEK, which is held separately (ADR-0005). Our answer to a request will say so. We will not build a bypass to read plaintext.
@@ -99,7 +99,7 @@ Concretely:
 
 ### Bad
 
-- Keeping a tombstone in the audit log is a judgment call that some users will not accept, and we must explain it.
+- Keeping unresolvable actor references in the audit log is a judgment call that some users will not accept, and we must explain it.
 - Location hints and jurisdiction features need configuration and tests per deployment, which adds setup work for the owner.
 - A written deletion runbook and response target add recurring work for a one-person project.
 
@@ -115,7 +115,7 @@ Concretely:
 - Which legal bases and transfer mechanisms apply to the owner's deployment, and who reviews them?
 - What are the audit retention period and the session tail length?
 - Should IP addresses be stored as prefixes, as hashes, or not at all in audit entries?
-- Is a tombstone of the actor ID enough for deletion requests, or must the audit entry itself be removed in some cases?
+- Is an unresolvable actor reference enough for deletion requests, or must the audit entry itself be removed in some cases?
 - Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration? D1, R2 and Durable Objects support both hints and the `eu`/`fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/); Secrets Store supports neither (https://developers.cloudflare.com/secrets-store/).
 - What response time do we commit to for data subject requests, if any?
 - Do we publish the personal data inventory as a public file, or only in the repository?

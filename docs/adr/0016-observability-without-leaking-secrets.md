@@ -3,7 +3,7 @@
 ## Status
 
 - Proposed
-- Date: 2026-12
+- Date: 2026-12-20
 
 ## Context
 
@@ -62,7 +62,7 @@ Choose Option B. Use platform features only for data that cannot carry values, s
 4. **Errors are sanitised.** Reports contain error class, error code, stack frames and request ID. Messages from crypto or storage layers are replaced with fixed codes before reporting.
 5. **Low-cardinality metrics.** Labels are route template, status class, operation and result. Secret IDs, subject IDs and names are never labels.
 6. **Traces carry no payloads.** Spans record operation names and timings. Attributes follow the same allowlist as logs.
-7. **Audit events.** Every read, create, rotate and delete emits an audit event with `subject_id`, `secret_id`, `action`, time and outcome, and no value. Audit events are stored apart from debug logs with longer retention. Workers Logs retain data for at most 7 days and longer configurable retention is not yet offered, so longer retention needs Logpush or our own storage (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+7. **Audit events.** Every read, create, rotate and delete emits an audit event with the fields ADR-0011 defines (`actor_ref`, never a raw subject id), and no value. Audit events are stored apart from debug logs, in tenant Durable Object storage as the ADR-0011 hash chain, with longer retention. Workers Logs retain data for at most 7 days and longer configurable retention is not yet offered, so longer retention needs Logpush or our own storage (https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
 8. **Redaction backstop.** Any string leaving the process is scanned for known secret shapes (provider key prefixes, bearer tokens, long encoded runs). Tests must not rely on this scanner.
 9. **Canary tests in CI.** A test suite sends a known canary secret through every route and fails the build if the canary appears in captured logs, metrics, traces or error output. A lint rule forbids direct `console.*` calls outside the logger module.
 

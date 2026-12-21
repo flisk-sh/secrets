@@ -75,7 +75,7 @@ A `current` read never returns a superseded version. A pinned read of a supersed
 
 **Rotation reminders.** Each secret may carry `rotate_every` (a duration) and `next_rotation_due`. A scheduled job evaluates due dates and sends a reminder to the owner through a configured channel (email or webhook). Email from Workers: sending to verified destination addresses is free on all plans; arbitrary recipients require Workers Paid; Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/). Free plan allows 50 subrequests per invocation (https://developers.cloudflare.com/workers/platform/limits/). Reminders contain secret name, version number, dates and a link. They never contain the value or any ciphertext. Reminders are idempotent per due date so that a missed run does not spam owners.
 
-**Audit.** Every version creation, pointer move, read, pinned read of a superseded version, expiry, soft delete, restore and purge writes one audit event with actor, secret id, version number and outcome. Audit events never include values, and the logging layer must strip or refuse any field that could hold one. Plaintext values are never logged by default and are returned only in the response to an authorised read.
+**Audit.** Every version creation, pointer move, read, pinned read of a superseded version, expiry, soft delete, restore and purge writes one audit event with `actor_ref` (ADR-0011), secret id, version number and outcome. Audit events never include values, and the logging layer must strip or refuse any field that could hold one. Plaintext values are never logged by default and are returned only in the response to an authorised read.
 
 ## Consequences
 
