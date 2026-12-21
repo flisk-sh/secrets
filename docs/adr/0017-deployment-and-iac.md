@@ -58,7 +58,7 @@ We choose **Option B**.
 
 **Environments.** Three environments: `local` (`wrangler dev` with local Durable Objects; point-in-time recovery does not run locally, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), `staging` (a separate Cloudflare account or at least separate Durable Object namespaces, KV, R2, and Secrets Store entries, with its own domain), and `production`. Staging never shares a KEK with production. Each environment generates its own key material in its own Worker, so a staging leak cannot unwrap production DEKs; the `kid` values may be equal and are not relied on to differ.
 
-**Wrangler config.** `wrangler.toml` is the single declaration of Worker name, routes, compatibility date, Durable Object classes and class migrations, KV namespace IDs, R2 bucket names, and, under `secrets.required`, the `KEK_*` secret names per environment (ADR-0005). Secret values are never in this file, and no `vars` entry may use a `KEK_*` name (flisk-sh/secrets#89). The file is reviewed like code.
+**Wrangler config.** `wrangler.toml` is the single declaration of Worker name, routes, compatibility date, Durable Object classes and class migrations, KV namespace IDs, R2 bucket names, and, in the `required` list of the `secrets` property, the `KEK_*` secret names per environment (ADR-0005). Secret values are never in this file, and no `vars` entry may use a `KEK_*` name (flisk-sh/secrets#89). The file is reviewed like code.
 
 **Bootstrap of the vault's own secrets.** This is the rule that resolves the chicken-and-egg problem:
 
