@@ -42,6 +42,7 @@ Decided: hash a salted actor reference; audit stays in tenant Durable Object sto
 
 **C10. Superseded version reads (ADR-0001, 0012).** ADR-0012 says superseded versions stay readable for a grace period but a `current` read never returns one. ADR-0001 says old versions stay readable until destroyed, while ADR-0012 adds expiry and purge.
 Resolution: during the grace period, pinned and alias reads succeed and `current` never resolves to a superseded version. Update ADR-0001 to "until destroyed or expired". This is partly wording but touches semantics, so not auto-fixed.
+Decided: recommended resolution; during the grace period pinned and alias reads succeed, `current` never resolves to a superseded version, and ADR-0001 says "until destroyed or expired" / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C11. Bulk export vs reveal controls (ADR-0007, 0010, 0013, 0014, 0015).** Export contains all values, yet reveal needs scope, step-up, rate limits and per-read audit; ADR-0015 excludes bulk export from the browser.
 Resolution: export is owner-only, step-up gated, rate limited and audited; state the browser exclusion in ADR-0013.

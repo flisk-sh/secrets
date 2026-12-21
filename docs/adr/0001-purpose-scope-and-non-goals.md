@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, 2026-12-20.
+Proposed, 2026-12-21.
 
 ## Context
 
@@ -64,7 +64,7 @@ We choose Option A, the focused secret store, and state its scope and non-goals 
 In scope:
 
 - **Store**: named secrets grouped into projects. Values are encrypted at rest with envelope encryption, and writes go through one serialised path per secret. Plaintext is returned only to an authorised principal on an explicit read of that secret. Listings, metadata and audit responses never include values by default, and plaintext is never logged.
-- **Version**: every write creates a new immutable version. Older versions stay readable by authorised callers until they are explicitly destroyed.
+- **Version**: every write creates a new immutable version. Older versions stay readable by authorised callers until they are destroyed or expired. In ADR-0012 terms, purge destroys a version, expiry stops ordinary pinned reads, and a soft-deleted secret is unreadable until it is restored; ADR-0012 also sets the grace period for superseded versions.
 - **Share**: a grant gives a human or machine principal read (and optionally write) access to specific secrets or projects, with an expiry. Machine principals use short-lived signed tokens.
 - **Rotate**: rotation means writing a new version and marking the previous one as superseded, with the date recorded. The service does not change keys at the upstream provider.
 - **Audit**: an append-only log of reads, writes, grants and revocations. Audit entries never contain secret values, and they never contain secret fragments.
