@@ -12,20 +12,20 @@ Goals: simple to understand and run, secure by default, cheap, usable by humans 
 
 ## Status of the vault: design only, nothing is built
 
-The vault itself is 20 Architecture Decision Records and no code. ADR-0003 is Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
+The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002, 0003, 0004, 0008 and 0013 are Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
 
 ## ADRs
 
 | # | Title | Status | Decision in one line |
 |---|-------|--------|----------------------|
-| [0001](docs/adr/0001-purpose-scope-and-non-goals.md) | Purpose, scope and non-goals | Proposed | A focused store for versioned, shareable, rotatable, audited secrets; not a general password manager or provider-side rotator. |
-| [0002](docs/adr/0002-threat-model.md) | Threat model | Proposed | Adopt a server-side-trust model with an explicit "not protected" list; no full zero-knowledge in v1. |
+| [0001](docs/adr/0001-purpose-scope-and-non-goals.md) | Purpose, scope and non-goals | Accepted | A focused store for versioned, shareable, rotatable, audited secrets; not a general password manager or provider-side rotator. |
+| [0002](docs/adr/0002-threat-model.md) | Threat model | Accepted | Adopt a server-side-trust model with an explicit "not protected" list; no full zero-knowledge in v1. |
 | [0003](docs/adr/0003-storage-engine.md) | Storage engine | Accepted | One SQLite-backed Durable Object per tenant holds ciphertext and metadata; R2 for encrypted snapshots; KV never for secrets. |
-| [0004](docs/adr/0004-envelope-encryption.md) | Envelope encryption | Proposed | Per-version DEK wrapped by a KEK using AES-256-GCM via WebCrypto, with AAD binding and KEK rotation by re-wrap. |
+| [0004](docs/adr/0004-envelope-encryption.md) | Envelope encryption | Accepted | Per-version DEK wrapped by a KEK using AES-256-GCM via WebCrypto, with AAD binding and KEK rotation by re-wrap. |
 | [0005](docs/adr/0005-kek-custody-and-rotation.md) | KEK custody, rotation, break-glass | Proposed | KEK in Secrets Store with `kid`, yearly rotation, 2-of-3 offline break-glass; external KMS as upgrade path. |
 | [0006](docs/adr/0006-client-side-encryption-and-passkey-prf.md) | Client-side encryption and passkey PRF | Proposed | Optional opt-in zero-knowledge vaults with passphrase recovery first, passkey PRF in phase 2. |
 | [0007](docs/adr/0007-human-authentication.md) | Human authentication | Proposed | Passkeys, GitHub via Flisk Account, TOTP fallback, no email reset, step-up for reveal and delete. |
-| [0008](docs/adr/0008-machine-access-and-tokens.md) | Machine access and tokens | Proposed | Machine principals exchange a one-shot bootstrap credential for 15-minute Ed25519 scoped tokens with DO-backed revocation. |
+| [0008](docs/adr/0008-machine-access-and-tokens.md) | Machine access and tokens | Accepted | Machine principals exchange a one-shot bootstrap credential for 15-minute Ed25519 scoped tokens with DO-backed revocation. |
 | [0009](docs/adr/0009-authorization-model.md) | Authorization model | Proposed | Project/environment RBAC with default deny, deny-wins evaluation and protected `prod`. |
 | [0010](docs/adr/0010-api-design.md) | API design | Proposed | Versioned REST with idempotency keys, cursor pagination, problem+json and an explicit audited reveal endpoint. |
 | [0011](docs/adr/0011-audit-log.md) | Audit log | Proposed | Append-only per-vault hash chain with signed checkpoints in R2; fail-closed for sensitive actions. |

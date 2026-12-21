@@ -1,6 +1,6 @@
 # ADR-0008: Machine access via scoped, short-lived tokens
 
-Status: Proposed, blocked by flisk-sh/secrets#7
+Status: Accepted
 Date: 2026-12-21
 
 ## Context
@@ -81,6 +81,22 @@ Adopt Option D.
 
 **Access tokens.** secrets is the only issuer of machine tokens; Flisk Account issues none (C8 in `CONFLICTS-AND-OPEN-QUESTIONS.md`). The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret. Secrets Store bindings are read with an async `get()` and secrets are account-level (https://developers.cloudflare.com/secrets-store/integrations/workers/) The Secrets Store overview page labels it "Available in open beta" (https://developers.cloudflare.com/secrets-store/, checked 2026-12-05), so a beta dependency holds the token-signing key; keeping the Worker-secret fallback is therefore required, not optional. Token values never contain secret values. Access tokens are verified by signature and are never stored; only their `jti`, subject, scope, issue and expiry times are kept. The bootstrap credential is the only machine credential that is stored, as a keyed hash. There is no separate proof of possession in v1: a client gets a new access token by presenting its bootstrap credential to the exchange again.
 
+**Signing key format.** Settled by flisk-sh/secrets#7 (odykyi, 2026-12-21). The signing key is provisioned as pkcs8, stored as one string secret per `kid` (the base64 of the DER bytes, one line), decoded to bytes and imported with `crypto.subtle.importKey('pkcs8', bytes, { name: 'Ed25519' }, false, ['sign'])`. Each public key is kept as a JWK with its `kid`, next to its private key. The legacy `NODE-ED25519` name is not used. ES256 (ECDSA P-256, listed as supported on https://developers.cloudflare.com/workers/runtime-apis/web-crypto/, re-read 2026-12-21) is the fallback only if a deployed Worker refuses the pkcs8 import; tokens are then signed with ES256 instead of Ed25519. There is no JWKS URL in v1: secrets is the only issuer and the only verifier of these tokens.
+
+Measured on 2026-12-21 with `spikes/ed25519-import/` under `wrangler dev` 4.176.0 (local workerd 1.20261216.1), with a key made at run time by OpenSSL 3.0.13. Each signature was also checked by Node's `crypto.verify` with the public key.
+
+| Algorithm | Format | `wrangler dev` (local workerd) | Deployed Worker | sign + verify round trip |
+|---|---|---|---|---|
+| `Ed25519` | pkcs8 (base64 DER) | ok | not run | ok (Worker and Node) |
+| `Ed25519` | jwk (`kty: OKP`, `crv: Ed25519`, `d`, `x`) | ok | not run | ok (Worker and Node) |
+| `Ed25519` | raw (32-byte seed) | error: "Attempt to import public Ed25519 key with invalid usage \"sign\"" | not run | none |
+| `NODE-ED25519` | pkcs8 / jwk | ok / ok | not run | ok (Worker and Node) |
+| `NODE-ED25519` | raw | error: same as `Ed25519` raw | not run | none |
+
+workerd treats a `raw` import as a public key, so a private key cannot be imported in the `raw` format with either name. Public keys import as spki, jwk and raw with both names. A key imported with `extractable=false` cannot be exported: `exportKey` fails with `InvalidAccessError`. The Web Crypto page lists `Ed25519` (Secure Curves) for sign, verify, generateKey, importKey and exportKey, and its one note on import formats, for `NODE-ED25519`, is "Cloudflare will not support raw import of private keys" (re-read 2026-12-21).
+
+Not done, 2026-12-21: the deployed run. The spike run had no Cloudflare account access, so there was no deployed Worker to create or delete. workerd is the open-source runtime behind Workers (https://github.com/cloudflare/workerd), so the same result is expected. Run `node spikes/ed25519-import/run.mjs <workers.dev URL>` against a throwaway deploy (steps in `spikes/ed25519-import/README.md`) before the first production token is signed, fill the Deployed Worker column, and delete the Worker.
+
 **Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id (a Durable Object serialises access and is strongly consistent; https://developers.cloudflare.com/durable-objects/api/storage-api/). KV is not used for revocation because its propagation delay is too uncertain for this check (KV changes can take up to 60 seconds or more to be visible in other locations, and negative lookups are cached too: https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
 **Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the principal's record in tenant Durable Object storage as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
@@ -114,7 +130,7 @@ Risks:
 
 - Should bootstrap credentials expire by default, and after how long?
 - Settled by C7: per-prefix is enough at launch; there is no per-secret scope in v1 (ADR-0009).
-- Which Ed25519 implementation runs in the Workers runtime without extra dependencies Per https://developers.cloudflare.com/workers/runtime-apis/web-crypto/ the standard `Ed25519` algorithm (Secure Curves, supports sign/verify, generateKey, import/exportKey) is supported and is the one to use; the legacy `NODE-ED25519` name with `namedCurve` is also supported but non-standard, and only that legacy variant is documented as not supporting raw import of private keys. [UNVERIFIED: the page does not state which private-key import formats (pkcs8 or jwk versus raw) the standard `Ed25519` accepts; test before relying on it]?
+- Settled by flisk-sh/secrets#7: the standard `Ed25519` algorithm, built into Workers Web Crypto, with the key imported as pkcs8 (see "Signing key format").
 - Should OIDC federation (Option E) ship in the first release or after the first real users?
 - Settled by C7: a principal with `write` but not `reveal` cannot get the value. Machine roles are `reader` or `editor` (ADR-0009), and both include `reveal`.
 - What is the minimum token lifetime, and do we allow longer lifetimes for offline batch jobs?

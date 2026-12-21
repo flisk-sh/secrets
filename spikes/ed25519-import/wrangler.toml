@@ -1,0 +1,3 @@
+name = "ed25519-import-spike"
+main = "worker.js"
+compatibility_date = "2026-12-01"
