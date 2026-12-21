@@ -4,7 +4,7 @@ Status: review notes, 2026-12. Produced by reading all 20 ADRs. Section 1 is his
 
 ## 1. Contradictions (resolved)
 
-The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0003 is Accepted; every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
+The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0001, 0002, 0003, 0004, 0008, 0013, 0014 and 0015 are Accepted (2026-12-21); every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
 
 | Conflict | Decision | Date | PR |
 |---|---|---|---|
@@ -31,13 +31,13 @@ The ADR set contradicted itself in 13 places. The owner decided each, taking the
 5. What KEK usage-counter threshold forces rotation given random 96-bit IVs (ADR-0004)?
 6. Answered (flisk-sh/secrets#4, 2026-12-21): the project owner holds all three shares in three places and owns the yearly drill (ADR-0005).
 7. What are the audit, session-metadata and deletion-tail retention periods (ADR-0013, 0018)? Backups are answered (flisk-sh/secrets#6): daily exports are kept 90 days.
-8. Which browsers and authenticators support passkey PRF, and when does the Flisk browser provider support it (ADR-0006/0015)? [VERIFY]
+8. Answered (flisk-sh/secrets#13, 2026-12-21): the browser matrix, from the WebAuthn Level 3 source and MDN browser-compat-data, is in ADR-0006, "PRF support". MDN browser-compat-data lists Safari and Firefox for Android with PRF at creation but not at sign-in. Without PRF a vault unlocks with the passphrase. The Flisk browser provider does not implement PRF in v1. Device tests are not run yet; Phase 2 waits for them.
 9. Partly answered (C9): the chain hashes a salted actor reference, so deletion does not break it (ADR-0011). Backups are answered (flisk-sh/secrets#6): deleted data leaves point-in-time recovery after 30 days and exports after 90 days.
 10. Who is the security contact, and what are the disclosure targets (ADR-0019)?
 
 ## 3. Verification status
 
-The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: first from search excerpts, then against the primary developers.cloudflare.com pages. `w3.org`, `w3c.github.io` and MDN were unreachable, so the WebAuthn PRF items are still not primary-sourced. Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (55 tags left, mostly project decisions or things that need measurement).
+The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: first from search excerpts, then against the primary developers.cloudflare.com pages. `w3.org`, `w3c.github.io` and MDN were unreachable, so the WebAuthn PRF items were not primary-sourced. On 2026-12-21 the WebAuthn Level 3 source and MDN browser-compat-data were read from raw.githubusercontent.com instead (flisk-sh/secrets#13). Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (43 tags left in ADR-0001 to 0020 on 2026-12-21, mostly project decisions or things that need measurement).
 
 ### Corrections that change a design
 
@@ -63,7 +63,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 - Resolved (flisk-sh/secrets#4): the KEK is no longer in Secrets Store (ADR-0005), so its versioning and beta status no longer matter for it
 - Resolved (flisk-sh/secrets#7): Ed25519 imports a private key as pkcs8 or jwk, not raw, under local workerd (0008); the deployed run is still to do
 - AES-KW support (0004)
-- WebAuthn PRF support matrix (0006, 0015)
+- Resolved (flisk-sh/secrets#13): the WebAuthn PRF browser matrix is in ADR-0006 from the specification source and MDN browser-compat-data; device tests are still to run (0006, 0015)
 - Resolved (flisk-sh/secrets#5): R2 lock rules can be removed by admins, so ADR-0011 adds a second anchor in a second account (0011, 0013)
 - Pricing and plan limits across all products
 
