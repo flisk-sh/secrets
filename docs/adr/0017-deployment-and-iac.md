@@ -1,6 +1,6 @@
 # ADR-0017: Environments, Wrangler Configuration, CI/CD, Secret Bootstrap, Migrations, and Rollout
 
-- Status: Proposed, blocked by flisk-sh/secrets#6, flisk-sh/secrets#18, flisk-sh/secrets#19
+- Status: Proposed, blocked by flisk-sh/secrets#18, flisk-sh/secrets#19
 - Date: 2026-12-21
 
 ## Context
@@ -78,7 +78,7 @@ We choose **Option B**.
 
 - Code rollback: redeploy the previous Worker version. This is the fast path and does not touch data. Never roll back to a version that does not bind a `KEK_*` name still used by any row (ADR-0005). Rollback does not change connected resources (https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/).
 - Schema rollback: none by default. Because migrations are forward-only and expand and contract keeps old code working, the usual response is to roll code back and leave the schema alone.
-- Data rollback: restore the affected tenant object with Durable Object point-in-time recovery (in place, any point in the last 30 days, undone with the bookmark it returns), or from an export under ADR-0013 for anything older (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). This is a rehearsed drill, not an automatic step.
+- Data rollback: restore the affected tenant object with Durable Object point-in-time recovery (in place, any point in the last 30 days, undone with the bookmark it returns), or from an export under ADR-0013 for anything older (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). Point-in-time recovery is an in-place undo for recent mistakes. A restore into an empty or new object is only possible from an export. These are paths P1 and P2 of ADR-0013, with their RPO and RTO, and the steps are in `docs/runbooks/tenant-restore.md`. This is a rehearsed drill, not an automatic step, and the drill rehearses both.
 
 ## Consequences
 
@@ -108,7 +108,7 @@ We choose **Option B**.
 - Can the bootstrap command run inside a short-lived signed session rather than from a long-lived API token [UNVERIFIED: not checked]?
 - Is running every schema step on a fresh local tenant object fast enough for every pull request [UNVERIFIED: needs measurement once migrations exist]?
 - What is the retention of old Worker versions, and is that longer than our rollback window? Answer: retention is count-based, the last 100 versions, not time-based (https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/).
-- How often do we rehearse a full data rollback from Durable Object point-in-time recovery and from an export, and who signs off the drill?
+- How often do we rehearse a full data rollback from Durable Object point-in-time recovery and from an export, and who signs off the drill? Answer: once a quarter, both paths, in staging; the owner signs off (ADR-0013; flisk-sh/secrets#6).
 
 ## References
 

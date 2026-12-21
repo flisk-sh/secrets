@@ -30,9 +30,9 @@ The ADR set contradicted itself in 13 places. The owner decided each, taking the
 4. Answered (C7): the vocabulary is in ADR-0009; `read` is not `reveal`.
 5. What KEK usage-counter threshold forces rotation given random 96-bit IVs (ADR-0004)?
 6. Answered (flisk-sh/secrets#4, 2026-12-21): the project owner holds all three shares in three places and owns the yearly drill (ADR-0005).
-7. What are the audit, backup, session-metadata and deletion-tail retention periods (ADR-0013, 0018)?
+7. What are the audit, session-metadata and deletion-tail retention periods (ADR-0013, 0018)? Backups are answered (flisk-sh/secrets#6): daily exports are kept 90 days.
 8. Which browsers and authenticators support passkey PRF, and when does the Flisk browser provider support it (ADR-0006/0015)? [VERIFY]
-9. Partly answered (C9): the chain hashes a salted actor reference, so deletion does not break it (ADR-0011). Backups are still open.
+9. Partly answered (C9): the chain hashes a salted actor reference, so deletion does not break it (ADR-0011). Backups are answered (flisk-sh/secrets#6): deleted data leaves point-in-time recovery after 30 days and exports after 90 days.
 10. Who is the security contact, and what are the disclosure targets (ADR-0019)?
 
 ## 3. Verification status
@@ -41,7 +41,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 
 ### Corrections that change a design
 
-- **0017 data rollback:** D1 Time Travel restores in place and destructively. It cannot restore into a new database, so the rehearsed drill needs redesign. Since C1 the drill uses Durable Object point-in-time recovery (ADR-0017); flisk-sh/secrets#6 follows that.
+- **0017 data rollback:** D1 Time Travel restores in place and destructively. It cannot restore into a new database, so the rehearsed drill needs redesign. Since C1 the drill uses Durable Object point-in-time recovery (ADR-0017). Since flisk-sh/secrets#6 (2026-12-21) the drill rehearses two paths with RPO and RTO: point-in-time recovery in place, and restore from a daily export kept 90 days (ADR-0013, "Recovery paths").
 - **0016 audit retention:** Workers Logs keep 7 days at most (primary source confirmed 2026-12-05, https://developers.cloudflare.com/workers/observability/logs/workers-logs/; no shorter setting documented). Audit events must go to durable storage; since C9 that is tenant Durable Object storage (ADR-0011).
 - **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected). Since flisk-sh/secrets#4 the KEK is a Workers secret, which documents no location either; a region-bound KEK needs Option C of ADR-0005.
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.

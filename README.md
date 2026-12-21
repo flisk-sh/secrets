@@ -30,7 +30,7 @@ The vault itself is 20 Architecture Decision Records and no code. ADR-0003 is Ac
 | [0010](docs/adr/0010-api-design.md) | API design | Proposed | Versioned REST with idempotency keys, cursor pagination, problem+json and an explicit audited reveal endpoint. |
 | [0011](docs/adr/0011-audit-log.md) | Audit log | Proposed | Append-only per-vault hash chain with signed checkpoints in R2; fail-closed for sensitive actions. |
 | [0012](docs/adr/0012-versioning-rotation-and-expiry.md) | Versioning, rotation, expiry | Proposed | Immutable versions with a `current` pointer, grace period, soft delete with restore window, expiry and reminders. |
-| [0013](docs/adr/0013-backup-export-and-disaster-recovery.md) | Backup, export, disaster recovery | Proposed | Platform PITR plus daily ciphertext export to cross-account R2, quarterly restore drills, user-encrypted export. |
+| [0013](docs/adr/0013-backup-export-and-disaster-recovery.md) | Backup, export, disaster recovery | Accepted | Platform PITR plus daily ciphertext export to cross-account R2, kept 90 days, quarterly restore drills of both paths, user-encrypted export. |
 | [0014](docs/adr/0014-rate-limiting-and-abuse-protection.md) | Rate limiting and abuse protection | Proposed | Layered WAF, rate-limit binding and exact DO counters, Turnstile on sign-in, progressive lockout. |
 | [0015](docs/adr/0015-cli-sdk-and-browser-integration.md) | CLI, SDK, browser integration | Proposed | `secrets run` env injection, redacting SDK types, per-origin short-lived tokens for the Flisk browser. |
 | [0016](docs/adr/0016-observability-without-leaking-secrets.md) | Observability without leaking secrets | Proposed | Allowlist-only typed logging, no bodies or headers, canary tests in CI, low-cardinality metrics. |
