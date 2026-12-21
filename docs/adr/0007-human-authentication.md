@@ -71,11 +71,12 @@ Choose Option D.
 **Step-up for reveal, delete and protected writes:**
 
 - Revealing a plaintext secret and deleting a secret require a fresh, user-verified WebAuthn assertion (or TOTP if no passkey is registered) made within the last 5 minutes.
-- The step-up grant is a short-lived claim on the session. It is scoped to one action and is never reusable for another secret.
+- The step-up grant is a short-lived claim on the session. It is scoped to one action and is never reusable for another secret. The one exception is an export, which is one action over many secrets (ADR-0013).
 - Listing metadata (names, creation and last-used times) does not require step-up.
 - Creating and updating secrets requires a valid session but not step-up, except on a protected environment.
 - Reveal and delete need step-up in every environment. This is the floor for ADR-0009 and ADR-0010.
 - Writes on a protected environment also need step-up (ADR-0009).
+- Export needs step-up in every environment. An export is one action, so one step-up covers one export and nothing else (ADR-0013).
 
 **Cloudflare assumptions (not verified in this ADR):**
 
