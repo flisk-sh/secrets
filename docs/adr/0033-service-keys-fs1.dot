@@ -1,0 +1,14 @@
+// Drawn for 0033-service-keys-fs1.md. Redraw: dot -Tsvg docs/adr/0033-service-keys-fs1.dot -o docs/adr/0033-service-keys-fs1.svg
+digraph keys {
+  rankdir=TB; nodesep=0.5; ranksep=0.4; bgcolor="white"; pad=0.2; fontname="Helvetica"; fontsize=17; labelloc=t;
+  label=<<b>Replacing the key ship uses to call fleet</b><br/> >;
+  node [fontname="Helvetica", fontsize=15, shape=box, style="rounded,filled", fillcolor="white", color="#4a74c9", margin="0.16,0.1"];
+  edge [fontname="Helvetica", fontsize=13, color="#7a7f87", fontcolor="#444444"];
+  a [label=<<b>1. Make a key pair</b><br/><font point-size="12">in the rotator's memory, never stored here</font>>];
+  b [label=<<b>2. Public key into fleet</b><br/><font point-size="12">fleet now accepts the old and the new key</font>>];
+  c [label=<<b>3. Test call to fleet with the new key</b>>, fillcolor="#1f2a44", fontcolor="white", color="#1f2a44"];
+  d [label=<<b>4. Private key into ship</b><br/><font point-size="12">ship uses the newest key it has</font>>, fillcolor="#dff3e4", color="#3c8d53"];
+  e [label=<<b>5. A day later: remove the old key</b><br/><font point-size="12">from fleet and ship</font>>, fillcolor="#dff3e4", color="#3c8d53"];
+  x [label=<<b>Stop, run turns red</b><br/><font point-size="12">ship keeps its old key and works</font>>, fillcolor="#fbe3e3", color="#c0392b"];
+  a -> b -> c; c -> d [label="  accepted"]; c -> x [label="  refused"]; d -> e;
+}
