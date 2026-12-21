@@ -358,7 +358,8 @@
         "Account Settings Read",
         "D1 Write",
         "Workers Routes Write",
-        "Zone Read"
+        "Zone Read",
+        "DNS Read"
       ],
       "zones": [
         "flisk.si",
