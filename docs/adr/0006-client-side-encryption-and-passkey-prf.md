@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (Date: 2026-12)
+Proposed (Date: 2026-12-21)
 
 ## Context
 
@@ -65,9 +65,22 @@ Details:
 - **Unlock keys.** The PRF output (HKDF-SHA-256, with a fixed vault salt and info string) and the passphrase KDF output each derive a KEK. Each KEK wraps the vault DEK. The server stores both wrapped copies, but neither KEK.
 - **Algorithm.** AES-256-GCM through WebCrypto, as in ADR-0004. Random 96-bit IVs.
 - **AAD.** Vault id, secret id, version, and a ZK format label. The server cannot verify plaintext, so AAD is the only binding it can enforce on ciphertext movement.
-- **Server role.** Stores ciphertext, wrapped DEKs and KDF or PRF parameters. Routes requests, enforces scopes on metadata, and issues machine tokens. Machine tokens in ZK mode can only fetch ciphertext; a machine that needs plaintext must hold a key-release grant, which is a separate design (see Open Questions).
+- **Server role.** Stores ciphertext, wrapped DEKs and KDF or PRF parameters. Routes requests, enforces scopes on metadata, and issues machine tokens. Machine tokens in ZK mode can only fetch ciphertext. No machine gets plaintext from a ZK vault in v1.
 - **Recovery.** The passphrase path. If the user has neither a working passkey nor the passphrase, the vault is lost. The product says this at enrollment.
 - **Opt-in.** A vault is created in standard or ZK mode and cannot be silently converted without a full client-side re-encryption pass.
+
+**Features in ZK vaults (C4 in `CONFLICTS-AND-OPEN-QUESTIONS.md`).** The server cannot decrypt a ZK vault, so each feature either works without plaintext on the server or is not offered:
+
+- One owner: works in ZK mode. A ZK vault has exactly one human with a grant, its owner. Other humans get no grant, and ownership cannot be transferred in v1.
+- Sharing with other humans: not in ZK mode. It needs a key-release ADR before it is offered (flisk-sh/secrets#82).
+- `list` and `read` (metadata): works in ZK mode. Secret names stay plaintext metadata until the name-index question below is settled.
+- `reveal`: works in ZK mode, but the server does not decrypt. It returns the ciphertext record (ADR-0004 shape) to a caller that holds `reveal`, and only a client with the vault key decrypts it. Scope, step-up, rate limits and the audit write before the response are the same as in standard vaults (ADR-0007, ADR-0009, ADR-0010).
+- Machine tokens: `list`, `read`, and `reveal` that returns ciphertext. Machine plaintext is not in ZK mode (ADR-0008).
+- Flisk browser tokens (ADR-0015): not in ZK mode. The browser would need the vault key.
+- User export: works in ZK mode only when the client produces it. The client fetches ciphertext with `reveal`, decrypts locally and builds the bundle. Import into a ZK vault is also done by the client. The server-side export of ADR-0013 is not in ZK mode.
+- Operator backups and restore (ADR-0013): works in ZK mode. They copy ciphertext; the restore drill cannot decrypt ZK rows, so it checks counts and checksums only.
+- Versions, soft delete, expiry and rotation reminders (ADR-0012): works in ZK mode. They use metadata only.
+- Server-side rotation that needs the value, plaintext search and value-based audit: not in ZK mode.
 
 Phase 1 is the client library and the passphrase path only, with a CLI and web client. Phase 2 adds the PRF path once browser and authenticator support is verified (see the open matrix question below).
 
@@ -83,7 +96,7 @@ Phase 1 is the client library and the passphrase path only, with a CLI and web c
 
 - Two unlock paths, two KDF or PRF parameter sets, and a re-encryption tool to maintain.
 - Server-side features are lost or degraded in ZK vaults: plaintext search, secret-level policy that reads values, value-based audit, and server-side rotation that needs the value.
-- Sharing with another user requires public-key wrapping of the DEK or the secret, which is a new protocol surface.
+- Sharing with another user requires public-key wrapping of the DEK or the secret, which is a new protocol surface. It is not in v1; ZK vaults have one owner (flisk-sh/secrets#82).
 - Machine access is harder. A CI job cannot simply call an API with a scoped token and get plaintext.
 
 ### Risks
@@ -97,8 +110,8 @@ Phase 1 is the client library and the passphrase path only, with a CLI and web c
 
 ## Open Questions
 
-- Do ZK vaults support sharing at all in v1? If yes, is the protocol a per-recipient public-key wrap, and which key format do we use?
-- How does a CI job get plaintext in ZK mode? Options include a locally held key in a secret store, a short-lived key-release grant bound to a device key, or no plaintext access for machines.
+- Settled by C4: ZK vaults do not support sharing in v1. The key-release protocol and key format are flisk-sh/secrets#82.
+- Settled by C4: a CI job gets no plaintext from a ZK vault in v1. Machines get ciphertext only.
 - Should the passphrase KDF be Argon2id via a vetted WASM library, or PBKDF2 via WebCrypto with a high iteration count? This needs a benchmark on the slowest target device.
 - Is a per-device wrapped DEK preferable to relying on synced passkeys across devices?
 - Should the server offer a search index over ZK secret names, encrypted client-side, or leave names in plaintext metadata?

@@ -85,7 +85,7 @@ Adopt Option D.
 
 **Revocation.** Revoking a principal bumps its generation in the Durable Object and marks the principal's record in tenant Durable Object storage as revoked. Revoking a single token adds its `jti` to a small per-principal set in the same Durable Object. Both take effect on the next request.
 
-**Reveals.** A reveal returns plaintext only after scope and revocation checks pass. The response is written to the audit log with the salted actor reference for the principal and token `jti` (ADR-0011), scope and secret id. Plaintext is never written to logs, traces, or error messages.
+**Reveals.** A reveal returns plaintext only after scope and revocation checks pass. The response is written to the audit log with the salted actor reference for the principal and token `jti` (ADR-0011), scope and secret id. Plaintext is never written to logs, traces, or error messages. In a zero-knowledge vault the server cannot decrypt, so a machine token's `reveal` returns the ciphertext record, never plaintext (ADR-0006, C4).
 
 **Limits and abuse.** Each principal has a request rate limit and a failed-authentication counter. Repeated failures lock the principal and notify its creator. Exact numbers are set in configuration, not in this ADR.
 
@@ -124,6 +124,6 @@ Risks:
 - ADR-0002: Threat model for secrets (machine token and bootstrap credential threats).
 - ADR-0003: Storage engine (tenant Durable Object storage for principal and scope records). Revocation state is in a Durable Object per principal, as this ADR says.
 - ADR-0005: KEK custody and rotation (signing key handling follows the same pattern).
-- ADR-0006: Client-side encryption and passkey PRF (human path, not used by machine principals).
+- ADR-0006: Client-side encryption and passkey PRF (human path; in a zero-knowledge vault, machine principals get ciphertext only).
 - Flisk Account token model (short-lived signed tokens), internal design notes.
 - Cloudflare Workers, Durable Objects, KV and Secrets Store documentation (https://developers.cloudflare.com/durable-objects/, https://developers.cloudflare.com/kv/, https://developers.cloudflare.com/secrets-store/).

@@ -18,6 +18,7 @@ Decided: recommended resolution / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C4. Encryption mode vs sharing, export, reminders (ADR-0006, 0008, 0009, 0010, 0013).** Zero-knowledge vaults have no server-held key, yet sharing, machine tokens, server-side export re-encryption and reveal assume the server can decrypt. ADR-0008 only says ZK tokens fetch ciphertext.
 Resolution: state per feature whether it works in ZK mode. Recommended v1: ZK vaults are single-owner, no machine plaintext, export is client-produced, and sharing needs a key-release ADR before it is offered.
+Decided: recommended v1: ZK vaults are single-owner, no machine plaintext, export is client-produced, sharing waits for a key-release ADR (flisk-sh/secrets#82) / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C5. KEK custody vs recovery (ADR-0005, 0006, 0013, 0018).** ADR-0005 uses a 2-of-3 split offline KEK copy for break-glass while rejecting split custody (Option D); ADR-0013 says KEK loss is unrecoverable from backups; ADR-0018 says the operator cannot read secrets without a separately held KEK, while break-glass gives a recovery path; ZK loss is final (ADR-0006).
 Resolution: clarify that break-glass shares exist only to recover the KEK in a disaster, not for routine access, and that ZK vaults are outside any recovery. Reword ADR-0005 to "no split custody of the live KEK".

@@ -58,7 +58,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
   - Resource: a project, a set of environments, and an optional secret name prefix. With no prefix, the resource is every secret in those environments. A prefix is a plain string match on the start of a name, so `db-password` also matches `db-password-old`.
   - Actions: `list` (secret names in the resource), `read` (one secret's metadata: name, version numbers, state, updated time), `reveal` (decrypt and return a value), `write` (create, update or delete a value).
   - Constraints: `version=current` (`reveal` returns only the current version, ADR-0012; `list` and `read` are not limited) and `origin` (one web origin, for Flisk browser tokens, ADR-0015).
-  - `read` is not `reveal`. `read` never returns a value. Only `reveal` returns plaintext.
+  - `read` is not `reveal`. `read` never returns a value. Only `reveal` returns plaintext, and in a zero-knowledge vault it returns ciphertext instead (ADR-0006).
 - Roles on a project, each optionally narrowed to a set of environments:
   - `viewer`: `list` and `read`. No values.
   - `reader`: viewer plus `reveal`.
@@ -73,6 +73,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 
 - A human is added to a project by an admin by Flisk Account identifier or GitHub login. The invitee must accept. Invitations expire after a fixed period (this is a service decision, not a Cloudflare limit).
 - Grants are per project and per environment, never per secret in v1. A machine grant may be narrowed by a name prefix; human grants are not. A Flisk browser token (ADR-0015) is minted from a human's own grant and is narrower: one prefix, `reveal` only, and `origin`. Sharing is a grant to a Flisk Account identity, never a shared password or public link.
+- A zero-knowledge vault (ADR-0006) has one human grant, `owner`, and cannot be shared or transferred in v1 (C4; key release is flisk-sh/secrets#82). Machine grants are allowed. In it, `reveal` returns the ciphertext record and never decrypts, for the owner and for machines. Flisk browser tokens are not minted for it.
 
 **Least privilege and default deny.**
 
