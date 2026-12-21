@@ -18,6 +18,9 @@ on:
       force:
         description: Replace tokens that are not due, and copy the GitHub tokens again (a github-app copies again only with its id in only)
         type: boolean
+      leaked:
+        description: With a service key's id in only, replace it and remove the old key at once
+        type: boolean
 
 permissions:
   contents: read
@@ -107,6 +110,7 @@ jobs:
           ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
+          LEAKED: ${{ inputs.leaked }}
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           set -euo pipefail
@@ -129,6 +133,7 @@ jobs:
           args=()
           [ -z "$ONLY" ] || args+=(--only "$ONLY")
           [ "$FORCE" != "true" ] || args+=(--force)
+          [ "$LEAKED" != "true" ] || args+=(--leaked)
           node rotator/rotate.mjs run "${args[@]}"
       # The hand-made tokens the Apps replaced go away by themselves once the App has worked for 7 days in a row
       # (the retire list in targets.json, ADR-0027). Only with the App token: a run on the old token never deletes it.

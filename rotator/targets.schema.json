@@ -171,6 +171,62 @@
         }
       }
     },
+    "serviceKeys": {
+      "type": "array",
+      "description": "Keys that Flisk services sign their calls to each other with (fs1, ADR-0033). A run makes a key pair when a caller has none, when it is due, or with --only <id> --force; the old one goes graceHours later, or at once with --leaked.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "caller",
+          "worker",
+          "calls"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Unique, also among the targets. Used with --only."
+          },
+          "caller": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "The caller's name in its tokens (iss), as the called services list it."
+          },
+          "worker": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "Name of the caller's Worker. It gets the private key."
+          },
+          "calls": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The services it calls. Each gets the public key. What the caller may do there is in that service's own code.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "worker",
+                "url"
+              ],
+              "properties": {
+                "worker": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9-]+$",
+                  "description": "Name of the called Worker."
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https://[a-z0-9.-]+$",
+                  "description": "Its origin. It must answer /fs1/check."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "discover": {
       "type": "object",
       "additionalProperties": false,

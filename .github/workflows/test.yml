@@ -26,4 +26,5 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: node --test rotator/*.test.mjs tools/*.test.mjs
+      - run: node tools/sync-service-token.mjs --check
       - run: shellcheck rotator/*.sh

@@ -581,6 +581,63 @@
       ]
     }
   ],
+  "serviceKeys": [
+    {
+      "id": "connectors-fs1",
+      "caller": "connectors",
+      "worker": "flisk-connectors",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "chat-fs1",
+      "caller": "chat",
+      "worker": "flisk-chat",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "ship-fs1",
+      "caller": "ship",
+      "worker": "flisk-ship",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "learn-fs1",
+      "caller": "learn",
+      "worker": "flisk-learn",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "bot-fs1",
+      "caller": "bot",
+      "worker": "flisk-bot",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    }
+  ],
   "discover": {
     "org": "flisk-sh",
     "trust_writers_of": "flisk-sh/gel",
