@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed, blocked by flisk-sh/secrets#11
+Accepted, 2026-12-21. The last blocker, flisk-sh/secrets#11 (no pointers in KV, idempotent reminders), is decided below.
 
 ## Context
 
@@ -52,13 +52,15 @@ The CLI or browser encrypts each version with a key the server never sees. The s
 Use Workers KV for both the versions and the pointer.
 
 - Pros: simple API, good read performance at the edge.
-- Cons: KV is eventually consistent (changes can take 60 s or more to reach other locations) (https://developers.cloudflare.com/kv/concepts/how-kv-works/), so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV: the docs state KV is not ideal where atomic operations or a single read-write transaction are needed, that concurrent writes to one key can overwrite each other, that bulk writes exist only via REST/Wrangler (not the binding) and are not transactional, and recommend Durable Objects for stronger consistency (https://developers.cloudflare.com/kv/concepts/how-kv-works/, https://developers.cloudflare.com/kv/api/write-key-value-pairs/). KV also allows at most 1 write per second to the same key (429 otherwise). Listing and filtering versions by state is awkward.
+- Cons: KV is eventually consistent (changes can take 60 s or more to reach other locations) (https://developers.cloudflare.com/kv/concepts/how-kv-works/), so a rollback could briefly serve the old pointer. Atomic "create version and move pointer" is not available in KV: the docs state KV is not ideal where atomic operations or a single read-write transaction are needed, that concurrent writes to one key can overwrite each other, that bulk writes exist only via REST/Wrangler (not the binding) and are not transactional, and recommend Durable Objects for stronger consistency (https://developers.cloudflare.com/kv/concepts/how-kv-works/, https://developers.cloudflare.com/kv/api/write-key-value-pairs/). KV also allows at most 1 write per second to the same key, and a second write within that second gets a `429` error (https://developers.cloudflare.com/kv/api/write-key-value-pairs/, re-read 2026-12-21), so pointer moves during a rotation burst could fail. Listing and filtering versions by state is awkward.
 
 ## Decision Outcome
 
 Choose **Option B**, with server-side envelope encryption (the approach fixed elsewhere in this project) and the following rules.
 
 **Storage.** Versions live as rows in tenant Durable Object storage (ADR-0003): `secret_id`, `version_no` (monotonic per secret), the encrypted record fields from ADR-0004 (`v`, `kid`, `wrappedDek`, `dekIv`, `ciphertext`, `valueIv`; ADR-0004 owns that format), `created_at`, `created_by`, `expires_at` (nullable), `state` (`active`, `superseded`, `deleted`, `expired`). A secret row holds `current_version_id`. Creating a version and moving the pointer happen in one `ctx.storage.transactionSync()` call in the tenant object, so both commit or neither does (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). The read of the current pointer and both writes run inside that one synchronous transaction, so no other request can change them in between.
+
+Decided: no pointers in KV / odykyi / 2026-12-21 (flisk-sh/secrets#11). The `current_version_id` pointer, every alias pointer and every version row live only in tenant Durable Object storage, not in D1 (ADR-0003) and not in KV. KV must not hold a pointer or version state. KV holds only what ADR-0003 allows: public configuration where staleness is acceptable.
 
 **Reads.** A consumer addresses a secret in one of three ways. In this ADR a read that returns a value is the `reveal` action of ADR-0009; metadata is `read`.
 1. `current` (default): resolves the pointer at read time and returns the value of the current version, to the authorised caller only. The value is never written to logs or audit events.
@@ -73,9 +75,29 @@ A `current` read never returns a superseded version. A pinned read of a supersed
 
 **Expiry.** A version may carry `expires_at`, set by the owner or by a policy default. Expired versions are never returned by `current`. A pinned read of an expired version returns an explicit expired error, not the value, unless the caller holds an explicit break-glass scope that is audited. Expiry does not delete ciphertext; purge does that.
 
-**Rotation reminders.** Each secret may carry `rotate_every` (a duration) and `next_rotation_due`. A scheduled job evaluates due dates and sends a reminder to the owner through a configured channel (email or webhook). Email from Workers: sending to verified destination addresses is free on all plans; arbitrary recipients require Workers Paid; Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/). Free plan allows 50 subrequests per invocation (https://developers.cloudflare.com/workers/platform/limits/). Reminders contain secret name, version number, dates and a link. They never contain the value or any ciphertext. Reminders are idempotent per due date so that a missed run does not spam owners.
+**Rotation reminders.** Each secret may carry `rotate_every` (a duration) and `next_rotation_due`. A scheduled job evaluates due dates and sends a reminder to the owner through a configured channel (email or webhook). Email from Workers: sending to verified destination addresses is free on all plans; arbitrary recipients require Workers Paid; Email Sending is beta (https://developers.cloudflare.com/email-service/platform/limits/). Free plan allows 50 subrequests per invocation (https://developers.cloudflare.com/workers/platform/limits/). Reminders contain secret name, version number, dates and a link. They never contain the value or any ciphertext. Reminders are idempotent per due date, version and channel so that a missed or repeated run does not spam owners.
 
-**Audit.** Every version creation, pointer move, read, pinned read of a superseded version, expiry, soft delete, restore and purge writes one audit event with `actor_ref` (ADR-0011), secret id, version number and outcome. Audit events never include values, and the logging layer must strip or refuse any field that could hold one. Plaintext values are never logged by default and are returned only in the response to an authorised read.
+Decided: one row per reminder, sent once per due date, version and channel, and at most twice after a crash / odykyi / 2026-12-21 (flisk-sh/secrets#11). The cron Worker calls each tenant Durable Object that has a reminder due (the fan-out of ADR-0003); the object runs the steps below and sends the reminder itself. The table lives in that object's SQLite storage:
+
+```
+reminder_key = hex(sha256(utf8(secret_id + ":" + version_no + ":" + next_rotation_due + ":" + channel_id)))
+reminder_sends(reminder_key TEXT PRIMARY KEY, status TEXT NOT NULL, attempts INTEGER NOT NULL, updated_at INTEGER NOT NULL)
+-- status: pending | sent | failed; updated_at in Unix milliseconds
+```
+
+`version_no` is the current version when the job runs. `next_rotation_due` is the full UTC timestamp in ISO 8601, so two due times on one day get two keys. `channel_id` names the configured destination, so a new address or webhook URL gets a new key.
+
+1. In one `transactionSync()`: delete a `pending` row older than 15 minutes (proposed default, longer than the 5-minute CPU maximum of a run), then `INSERT OR IGNORE` the row with `status = 'pending'`, `attempts = 1`. A `failed` row with `attempts` below 3 is set back to `pending` and `attempts` goes up by 1. Read the cursor's `rowsWritten` after the cursor is fully consumed, because it grows as the cursor is iterated (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/, re-read 2026-12-21). If neither the insert nor that update wrote a row, skip this reminder.
+2. Send the reminder.
+3. On success, set `status = 'sent'` and `updated_at`. On failure, set `status = 'failed'` and `updated_at`; the next run tries again. After 3 failed attempts the row stays `failed` and no further send is made for this key.
+4. If the object stops between insert and send, the row stays `pending`, and the first run after 15 minutes sends again. A send that worked but was not marked `sent` (a crash or a timeout after delivery) can therefore repeat once. A reminder is never lost unless its channel fails 3 times.
+5. A new due time, version or channel gives a new `reminder_key`, so the next reminder is sent.
+6. The purge job deletes rows whose due time is more than 30 days old.
+7. A point-in-time restore of the tenant object (ADR-0013) also rolls back `reminder_sends`, so reminders sent after the restore point can be sent again. Reminders carry no value, so this is accepted.
+
+Test spec: run the scheduled handler twice for one due time; exactly one reminder is sent and one `sent` row exists. Make the first send fail; the next run sends once. Make every send fail; exactly 3 attempts are made. Leave a row `pending` for 16 minutes; the next run sends once. Move the due time; a new key is written and a reminder is sent. The table and these tests are built in flisk-sh/secrets#119.
+
+**Audit.** Every version creation, pointer move, read, pinned read of a superseded version, expiry, soft delete, restore, purge, reminder sent and reminder failed writes one audit event with `actor_ref` (ADR-0011), secret id, version number and outcome. Audit events never include values, and the logging layer must strip or refuse any field that could hold one. Plaintext values are never logged by default and are returned only in the response to an authorised read.
 
 ## Consequences
 
@@ -93,7 +115,7 @@ Bad:
 Risks:
 - Retention is a compliance-sensitive promise. If purge fails silently, deleted ciphertext may remain. Purge needs its own metrics and an alert.
 - Grace-period defaults (24 hours, 30 days) are proposals, not measured needs; they may be wrong for some teams and must be configurable per secret or per project.
-- Cron-driven reminders depend on platform scheduling (the cron docs expose `controller.noRetry()` and a `noRetry` field, implying failed scheduled handlers may be retried, but the pages read do not state the retry policy: https://developers.cloudflare.com/workers/configuration/cron-triggers/) [UNVERIFIED: retry and missed-run behaviour not documented on the pages read], so a slipped schedule means late reminders, not lost data.
+- Cron-driven reminders depend on platform scheduling. The cron page, re-read 2026-12-21, documents `controller.noRetry()` and a `noRetry` field, and says scheduled runs can be missed while a trigger change propagates, but states no retry policy (https://developers.cloudflare.com/workers/configuration/cron-triggers/). Decided in flisk-sh/secrets#11, as our own assumption, not a documented fact: the scheduled handler may run more than once for one scheduled time, so every handler is idempotent. We assume at-least-once and never depend on exactly-once. A missed run means late reminders, not lost data.
 - Break-glass reads of expired versions are a high-risk path; if they are too easy to use, expiry stops meaning much.
 
 ## Open Questions
@@ -102,7 +124,7 @@ Risks:
 - Is a 30-day restore window the right default, or should it depend on plan or project tier?
 - Should break-glass reads require a second approver, or only an audited scope?
 - Do label aliases need their own audit history separate from version pointer moves?
-- Which reminder channel ships first: email, webhook, or both?
+- Which reminder channel ships first: email, webhook, or both? (flisk-sh/secrets#120)
 - Should the CLI show a warning when `current` changed since the last deploy, and who owns that check?
 
 ## References
