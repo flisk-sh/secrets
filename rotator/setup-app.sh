@@ -108,7 +108,7 @@ make_app flisk-gel GEL_APP_ID GEL_APP_PRIVATE_KEY https://github.com/flisk-sh/ge
   '{"contents":"write","pull_requests":"write","workflows":"write","checks":"write","actions":"read","metadata":"read","administration":"write"}'
 make_app flisk-rotator ROTATOR_APP_ID ROTATOR_APP_PRIVATE_KEY https://github.com/flisk-sh/secrets \
   "Stores the deploy tokens and App keys of flisk-sh/secrets as Actions secrets. See ADR-0024." \
-  '{"secrets":"write","environments":"write","metadata":"read"}'
+  '{"contents":"read","secrets":"write","environments":"write","metadata":"read"}'
 
 echo
 echo "Done. The next rotate run uses flisk-rotator, checks both Apps, and copies GEL's ID and key to flisk-sh/gel."

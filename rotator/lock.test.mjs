@@ -17,7 +17,7 @@ function world({ outsider = true, repoSecret = false, envLimited = false, branch
     const url = path.replace(/[?&]per_page=\d+&page=\d+$/, "");
     if (url === `repos/${GEL}/collaborators?affiliation=all`) return [person("owner", true)];
     if (url === "repos/flisk-sh/app/collaborators?affiliation=all") return [person("owner", true), ...(outsider ? [person("guest", outsiderAdmin)] : [])];
-    if (url === "orgs/flisk-sh/repos?type=public") return [{ full_name: "flisk-sh/app", default_branch: "main" }];
+    if (url === "orgs/flisk-sh/repos?type=public" || url === "orgs/flisk-sh/repos?type=all") return [{ full_name: "flisk-sh/app", default_branch: "main" }];
     if (url === "repos/flisk-sh/app") return { default_branch: "main" };
     if (url === "repos/flisk-sh/app/contents/.github/workflows") return [{ name: "deploy.yml", path: ".github/workflows/deploy.yml" }];
     if (url === "repos/flisk-sh/app/contents/.github/workflows/deploy.yml") return workflow;
