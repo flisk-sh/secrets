@@ -47,7 +47,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.
 - **0011 audit anchor:** CONFIRMED from the primary page (https://developers.cloudflare.com/r2/buckets/bucket-locks/, re-read 2026-12-21): a token that can edit bucket configuration can remove a lock rule. Since flisk-sh/secrets#5 a second anchor in the second account covers a compromised primary-account admin (ADR-0011, "Second anchor"). R2 has no write-only token (https://developers.cloudflare.com/r2/api/tokens/).
 - **0014 rate limiting:** WAF rate limiting is not IP-only, which weakens the reason for the Worker layer. The binding is per-location and approximate, so exact lockout counters need a Durable Object (also 0007, 0010).
-- **0010 HTTPS:** "refuse, don't redirect" may not be achievable with Always Use HTTPS.
+- **0010 HTTPS:** "refuse, don't redirect" is not possible with Always Use HTTPS, which only redirects. Decided in flisk-sh/secrets#8 (2026-12-21): Always Use HTTPS is off on the API's zone, a WAF custom rule on `not ssl` answers plain HTTP to the API hostname with 403, the Worker sends HSTS, and the CLI and SDK refuse `http://` (ADR-0010, "Transport"). Not measured yet (flisk-sh/secrets#99).
 - **0013:** SQLite-backed DOs have 30-day PITR. R2 has bucket locks but no object versioning.
 
 ### Primary-source status for ADR-0016 to 0020 (docs fetched 2026-12-05)
