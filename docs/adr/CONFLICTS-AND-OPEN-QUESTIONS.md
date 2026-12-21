@@ -4,7 +4,7 @@ Status: review notes, 2026-12. Produced by reading all 20 ADRs. Section 1 is his
 
 ## 1. Contradictions (resolved)
 
-The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0001, 0002, 0003, 0004, 0008, 0013, 0014 and 0015 are Accepted (2026-12-21); every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
+The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0001, 0002, 0003, 0004, 0005, 0008, 0013, 0014, 0015 and 0018 are Accepted (2026-12-21); every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
 
 | Conflict | Decision | Date | PR |
 |---|---|---|---|
@@ -25,7 +25,7 @@ The ADR set contradicted itself in 13 places. The owner decided each, taking the
 ## 2. Top 10 open questions
 
 1. Answered (C1): one SQLite-backed Durable Object per tenant; the limits relied on are in ADR-0003.
-2. Answered (flisk-sh/secrets#4, 2026-12-21): the KEK is a Workers secret per `kid`, never overwritten (ADR-0005). Secrets Store has no versions and is in open beta (https://developers.cloudflare.com/secrets-store/, read 2026-12-21).
+2. Answered (flisk-sh/secrets#4, 2026-12-21): the KEK is a Workers secret per `kid`, never overwritten (ADR-0005). Secrets Store has no versions and is in open beta (https://developers.cloudflare.com/secrets-store/, read 2026-12-21). Residency is answered (flisk-sh/secrets#16, 2026-12-21): the promise covers stored data, not KEK access (ADR-0018, point 2).
 3. Answered (C4): the feature list is in ADR-0006; a machine gets no plaintext from a ZK vault. Sharing waits for flisk-sh/secrets#82.
 4. Answered (C7): the vocabulary is in ADR-0009; `read` is not `reveal`.
 5. What KEK usage-counter threshold forces rotation given random 96-bit IVs (ADR-0004)?
@@ -43,7 +43,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 
 - **0017 data rollback:** D1 Time Travel restores in place and destructively. It cannot restore into a new database, so the rehearsed drill needs redesign. Since C1 the drill uses Durable Object point-in-time recovery (ADR-0017). Since flisk-sh/secrets#6 (2026-12-21) the drill rehearses two paths with RPO and RTO: point-in-time recovery in place, and restore from a daily export kept 90 days (ADR-0013, "Recovery paths").
 - **0016 audit retention:** Workers Logs keep 7 days at most (primary source confirmed 2026-12-05, https://developers.cloudflare.com/workers/observability/logs/workers-logs/; no shorter setting documented). Audit events must go to durable storage; since C9 that is tenant Durable Object storage (ADR-0011).
-- **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected). Since flisk-sh/secrets#4 the KEK is a Workers secret, which documents no location either; a region-bound KEK needs Option C of ADR-0005.
+- **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected). Since flisk-sh/secrets#4 the KEK is a Workers secret, which documents no location either; a region-bound KEK needs Option C of ADR-0005. Resolved in flisk-sh/secrets#16 (2026-12-21): one data-only residency sentence that states the KEK exception, in ADR-0018 point 2 and the README.
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.
 - **0011 audit anchor:** CONFIRMED from the primary page (https://developers.cloudflare.com/r2/buckets/bucket-locks/, re-read 2026-12-21): a token that can edit bucket configuration can remove a lock rule. Since flisk-sh/secrets#5 a second anchor in the second account covers a compromised primary-account admin (ADR-0011, "Second anchor"). R2 has no write-only token (https://developers.cloudflare.com/r2/api/tokens/).
 - **0014 rate limiting:** WAF rate limiting is not IP-only, which weakens the reason for the Worker layer. The binding is per-location and approximate, so exact lockout counters need a Durable Object (also 0007, 0010). Resolved in flisk-sh/secrets#10 (2026-12-21): every exact limit (sign-in, token issuance, reveal, export) is a Durable Object counter per key; the binding, keyed on principal or token, and one per-IP WAF rule on the Free plan are coarse backstops only (ADR-0014).
