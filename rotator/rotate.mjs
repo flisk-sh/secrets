@@ -9,6 +9,7 @@
 //   node rotator/rotate.mjs run               do it
 //   ... --only <id>                           one target
 //   ... --force                               replace a token that is not due yet
+//   ... --only <id> --leaked                  replace a service key and remove the old one at once (serviceKeys)
 //
 // Environment: CLOUDFLARE_PARENT_TOKEN (required), CLOUDFLARE_ACCOUNT_ID (optional: read from the zones when unset), and
 // GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`, and
@@ -22,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
+import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
 const HOUR = 3_600_000;
@@ -38,7 +40,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "discover", "retire", "openPaths"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "discover", "retire", "openPaths"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -132,6 +134,7 @@ export function validateConfig(config) {
       if (!/^[A-Z][A-Z0-9_]*$/.test(c.secret ?? "")) problems.push(`"${p.id}" needs each copy_to secret in CAPITALS`);
     }
   }
+  validateServiceKeys(config.serviceKeys ?? [], { problems, ids, unknown });
   if (config.discover) {
     const d = config.discover;
     unknown(d, DISCOVER_KEYS, "discover");
@@ -238,7 +241,7 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
   validateConfig(given);
   // Discovery adds to this copy, never to the caller's object or to targets.json.
   const config = structuredClone(given);
@@ -650,6 +653,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (app && !app.enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
     if (app) return [];
     if (config.mcpProbeKeys?.some((p) => p.id === only)) return [];
+    if (config.serviceKeys?.some((k) => k.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -665,7 +669,8 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     },
 
     /** One broken target never stops the others; every failure is reported at the end. */
-    async run({ only, force = false, dryRun = false } = {}) {
+    async run({ only, force = false, leaked = false, dryRun = false } = {}) {
+      if (leaked && !config.serviceKeys?.some((k) => k.id === only)) throw new Error("--leaked needs --only with an id from serviceKeys");
       const failed = [];
       if (config.discover && !discovered) {
         discovered = true;
@@ -797,6 +802,34 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
+      // The keys services sign their calls with (ADR-0033), all with one Cloudflare token that lives for this step.
+      const signers = (config.serviceKeys ?? []).filter((k) => !only || k.id === only);
+      if (signers.length) {
+        let temporary;
+        try {
+          temporary = await createToken({ id: "service-keys", permissions: ["Workers Scripts Write"] }, HOUR);
+          await verify(temporary.value);
+          const at = (worker, name = "") => `/accounts/${id}/workers/scripts/${worker}/secrets${name && `/${name}`}`;
+          const secrets = {
+            list: async (worker) => (await cf(at(worker), { as: temporary.value })).result.map((x) => x.name),
+            set: (worker, name, text) => cf(at(worker), { method: "PUT", as: temporary.value, body: { name, text, type: "secret_text" } }),
+            remove: (worker, name) => cf(at(worker, name), { method: "DELETE", as: temporary.value }),
+          };
+          for (const entry of signers) {
+            try {
+              await rotateServiceKey(entry, { secrets, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
+            } catch (error) {
+              failed.push(entry.id);
+              log(`${entry.id}: FAILED, ${error.message}`);
+            }
+          }
+        } catch (error) {
+          failed.push("service-keys");
+          log(`service-keys: FAILED, ${error.message}`);
+        } finally {
+          if (temporary) await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`service-keys: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+        }
+      }
       // Zone firewall rules must not stop the paths listed in openPaths before the Worker runs (ADR-0029).
       const open = (config.openPaths ?? []).filter((e) => !only || e.id === only);
       for (const entry of open) {
@@ -820,7 +853,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         }
       }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }
@@ -828,14 +861,14 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
 async function main([command, ...flags]) {
   const only = flags.includes("--only") ? flags[flags.indexOf("--only") + 1] : undefined;
   if (!["check", "plan", "run"].includes(command) || (flags.includes("--only") && !only)) {
-    throw new Error("Usage: rotate.mjs check | plan | run [--only <id>] [--force]");
+    throw new Error("Usage: rotate.mjs check | plan | run [--only <id>] [--force] [--leaked]");
   }
   const token = process.env.CLOUDFLARE_PARENT_TOKEN;
   if (!token) throw new Error("CLOUDFLARE_PARENT_TOKEN is not set. Run rotator/setup.sh once.");
   const config = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
   const rotator = createRotator({ config, cf: cloudflare({ token }), accountId: process.env.CLOUDFLARE_ACCOUNT_ID, githubTokens: process.env });
   if (command === "check") await rotator.check();
-  else await rotator.run({ only, force: flags.includes("--force"), dryRun: command === "plan" });
+  else await rotator.run({ only, force: flags.includes("--force"), leaked: flags.includes("--leaked"), dryRun: command === "plan" });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
