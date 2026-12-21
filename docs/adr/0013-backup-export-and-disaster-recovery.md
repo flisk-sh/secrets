@@ -1,6 +1,6 @@
 # ADR-0013: Backups of Ciphertext, Restore Drills, Encrypted Export, and KEK Loss
 
-- Status: Proposed, blocked by flisk-sh/secrets#5, flisk-sh/secrets#6
+- Status: Proposed, blocked by flisk-sh/secrets#6
 - Date: 2026-12-21
 
 ## Context
@@ -54,7 +54,7 @@ Choose **Option B, with Option A as the short-term layer and Option C as a user-
 
 Concretely:
 
-1. **Two tiers of backup.** Durable Object point-in-time recovery for the last 30 days (short-window recovery from mistakes, one tenant at a time). A daily export of each tenant Durable Object, holding its rows and live audit entries, plus the archived audit segments from ADR-0011, to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). The export runs as a scheduled CI job: its token has the Worker access that `cf durable-objects export` needs and write-only access to the backup bucket. An export holds wrapped DEKs and ciphertext, and also secret names and audit entries in clear, so the job encrypts each file with a backup key that is not stored in any tenant object (ADR-0003). Exports never contain a decrypted KEK or DEK.
+1. **Two tiers of backup.** Durable Object point-in-time recovery for the last 30 days (short-window recovery from mistakes, one tenant at a time). A daily export of each tenant Durable Object, holding its rows and live audit entries, plus the archived audit segments from ADR-0011, to a cross-account R2 bucket with object retention, kept for a fixed period (length is an open question). The export runs as a scheduled CI job: its token has the Worker access that `cf durable-objects export` needs and `Object Read & Write` on the backup bucket only. R2 has no write-only permission; that token cannot edit bucket configuration (https://developers.cloudflare.com/r2/api/tokens/, read 2026-12-21). The backup bucket and the audit anchor 2 bucket (ADR-0011) are separate buckets in the second account, with separate tokens: the export job's token has no access to anchor 2, and the Worker's anchor token has no access to the backup bucket. An export holds wrapped DEKs and ciphertext, and also secret names and audit entries in clear, so the job encrypts each file with a backup key that is not stored in any tenant object (ADR-0003). Exports never contain a decrypted KEK or DEK.
 2. **KEK version is backed up separately and never with the data.** Each KEK version has an offline break-glass copy as defined in ADR-0005. Backups store the `kid` for each row, so a restore can check that the required KEK version exists before the restore starts.
 3. **Restore drills.** Cloudflare documents no import of an exported `.sqlite` file into a Durable Object, so restore is our own code: a new tenant object reads the decrypted file and writes its rows, then runs any schema steps the file lacks (ADR-0017). Once a quarter, restore the latest export into a scratch environment, verify row counts and a sample of decryptions against a test KEK (standard vaults only; ZK rows are checked by count and checksum, ADR-0006), and record the result, including elapsed time. The drill decrypts in memory and records only counts, pass/fail, checksums, and timings. It never writes plaintext to logs, reports, or the audit entry. A failed drill blocks the next scheduled rotation until it is resolved.
 4. **Encrypted export for users.** A project owner can download an export bundle: a versioned file with secret metadata and values, each value re-encrypted under a bundle key. The bundle key is wrapped with a recovery passphrase or a recovery key the user chooses, so the operator cannot read the bundle. Import reverses the process into the caller's own vault, re-wrapping under the current KEK. The export format is documented and open, and it is versioned from day one. A zero-knowledge vault (ADR-0006) is exported by the client only: the client fetches ciphertext, decrypts it locally and builds the same bundle. Import into a ZK vault is also done by the client, which encrypts under the vault key. The server never re-encrypts a ZK value (C4).
@@ -66,7 +66,7 @@ Concretely:
    - Not through the Flisk browser integration. Its tokens never get a bulk export (ADR-0015). Export runs only from the secrets web UI, in a signed-in session of the owner (ADR-0007).
    - Zero-knowledge vaults. The client builds the export from reveals, so each value follows the reveal rules (ADR-0006): each reveal needs its own step-up and counts against the reveal limits, and the export counter does not apply. The vault owner is the only human who can do it. The server sees only reveals, so each writes its own reveal entry and no export entry is written.
 5. **Point-in-time recovery** is Durable Object point-in-time recovery for the short window, plus the most recent daily export for anything older. Restoring to an arbitrary time inside the export window means replaying audit segments on top of a restored export, which is out of scope for v1.
-6. **Access to backups** is limited to a restricted, audited admin path for restores and drills. It is separate from KEK break-glass (ADR-0005), which is used only to recover the KEK in a disaster. Every restore writes an audit entry.
+6. **Access to backups** is limited to a restricted, audited admin path for restores and drills. It is separate from KEK break-glass (ADR-0005), which is used only to recover the KEK in a disaster. Every restore writes an audit entry: a `chain_restore` entry per vault, checkpointed to both anchors before the restored object serves requests (ADR-0011, "Restore and the anchors").
 
 ### What happens if the KEK is lost
 
@@ -96,7 +96,7 @@ If a KEK version is lost from its Workers secret and no break-glass copy can be 
 ### Risks
 
 - Platform restore windows, export formats, or R2 retention behaviour differ from what we assume (R2 versioning is confirmed unsupported; a Durable Object export is one `.sqlite` file per object). The schedule and retention figures are revisited once checked.
-- A backup account compromise could delete or overwrite exports. Mitigation: R2 bucket locks, write-only credentials for the export job, and periodic checksum verification.
+- A backup account compromise could delete or overwrite exports. Mitigation: R2 bucket locks, an export token limited to `Object Read & Write` on the backup bucket, and periodic checksum verification. Only an admin of the second account can remove its lock rules.
 - A user loses their export passphrase. The bundle is then unreadable by design, and the service cannot help. The export UI must say so.
 - A bad export that looks valid (wrong `kid`, truncated file) could pass a row count check. Mitigation: the drill also decrypts a random sample (standard vaults) and compares a stored checksum of each row.
 

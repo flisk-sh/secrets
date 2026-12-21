@@ -1,6 +1,6 @@
 # ADR-0002: Threat model for secrets
 
-Status: Proposed, blocked by flisk-sh/secrets#5
+Status: Accepted
 Date: 2026-12-21
 
 ## Context
@@ -65,7 +65,15 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **Plaintext in logs:** a single redaction path, with tests that fail the build if a known test value appears in log output or error messages.
 - **XSS in the web UI:** strict CSP without inline scripts, no `eval`, `HttpOnly` and `SameSite` cookies, values shown only on explicit user action and masked by default, and output escaping in one place.
 - **Supply chain (partial):** lockfiles committed, dependencies reviewed for install scripts, GitHub Actions pinned to commit SHAs, and build provenance where the platform supports it [UNVERIFIED: no Workers Builds or deploy documentation checked (https://developers.cloudflare.com/workers/ci-cd/builds/) mentions build provenance or attestation; any provenance would come from our own GitHub Actions workflow, not from Cloudflare].
-- **Silent audit-log edits (partial):** audit entries are hash-chained, so deletion or reordering is detectable by an external check. This does not prevent deletion by someone who controls storage entirely.
+- **Silent audit-log edits (partial):** audit entries are hash-chained, so deletion or reordering is detectable by an external check. This does not prevent deletion by someone who controls storage entirely. Checkpoints go to two anchors: anchor 1 in the primary account and anchor 2 in a second account under separate credentials (ADR-0011, "Second anchor"). Anchor 1 protects against accidents and a compromised Worker credential. Protection against a compromised primary-account admin comes only from anchor 2, held under separate credentials. If anchor 2 is not configured, the log does not claim to defend against that attacker. The attacker table is the same as in ADR-0011:
+
+| Attacker | Stopped by R2 lock only | Stopped with second anchor |
+|---|---|---|
+| Accidental delete or overwrite | Yes | Yes |
+| Compromised Worker credential (no R2 config permission) | Yes | Yes |
+| Account admin or token with R2 bucket-config edit | No (can remove rule, then delete) | Detected: head hash in the other account no longer matches |
+| Compromised Worker that can sign (reads signing key) | No | Partly: forged entries after the last anchor are not detected until a customer or verifier compares |
+| Operator rewriting history before next checkpoint | No | Detected afterwards, not prevented |
 - **Insider reading values with ordinary access:** the operator role cannot list or read plaintext through the admin API. Reading values requires a user or machine token with the right scope, and every read is logged as an access event. The log entry records who read what and when, and never contains the value.
 
 ## What We Explicitly Do Not Protect Against
@@ -114,7 +122,7 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 - Who may read the KEK in production, and can that be split so no single operator holds both KEK and database access?
 - What is the token lifetime for humans and for machines, and does the CLI store a refresh token on disk?
 - Should the Flisk browser passkey flow count as a stronger identity assertion than GitHub sign-in for admin actions?
-- How long is audit history retained, and where is the hash-chain anchor stored?
+- How long is audit history retained (flisk-sh/secrets#15)? The anchor is answered: two R2 buckets in two accounts (ADR-0011, flisk-sh/secrets#5, 2026-12-21).
 - Do we offer customer-held keys in v1, or defer them?
 
 ## References
