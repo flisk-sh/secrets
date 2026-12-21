@@ -2,7 +2,7 @@
 
 Status: Proposed
 
-Date: 2026-12
+Date: 2026-12-21
 
 ## Context
 
@@ -60,9 +60,9 @@ Layers, outermost first:
 2. Workers rate-limit binding on general API routes: per IP and per authenticated principal. Approximate counting is accepted here because the goal is cost and abuse containment, not exact fairness (binding takes a caller-supplied key; counting is per location and approximate; the `limit()` call takes a `key` that can be any string, and the docs recommend user, API-key or tenant identifiers and advise against IP addresses as keys because many users can share one, which cuts against the per-IP use proposed here, so per-IP keying remains acceptable only as a coarse backstop; an optional `delta` weights a call) (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 3. Durable Object counters, exact, for:
    - sign-in and callback routes: per IP and per account identifier, with a global cap per IP prefix;
-   - token issuance and refresh: per principal, per token family;
+   - machine token exchange and human session refresh: per principal, and per session family for humans (ADR-0007);
    - secret reveal: per token and per vault, with a stricter budget than metadata reads.
-4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for machine token refresh, which uses proof of possession instead (see ADR-0008).
+4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for the machine token exchange, which presents the principal's bootstrap credential (ADR-0008). There is no separate proof of possession in v1; the exchange has its own per-principal limit (below).
 
 Concrete starting values are placeholders to be tuned, not commitments. The defaults table lives in configuration, and every value is documented with its rationale.
 

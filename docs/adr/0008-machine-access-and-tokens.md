@@ -9,7 +9,7 @@ Programs need to read secrets without a human at the keyboard: CI jobs, deploy s
 
 secrets must offer a machine path that is as easy to use as a `.env` file but without its failure modes. Other ADRs cover the storage engine (0003), envelope encryption (0004), KEK custody (0005) and client-side encryption (0006). This ADR covers how a program proves who it is, what it may touch, for how long, and how access ends.
 
-Identity for humans comes from Flisk Account (GitHub sign-in, short-lived signed tokens). Machine identities are a separate concept owned by secrets, created by a human and bound to one project.
+Flisk Account identifies humans who sign in with GitHub; secrets issues their sessions (ADR-0007). Machine identities are a separate concept owned by secrets, created by a human and bound to one project.
 
 ## Decision Drivers
 
@@ -54,7 +54,7 @@ Machine principals hold one narrow, hashed, revocable credential per project. Th
 
 - Good, because a leaked access token expires quickly and can be revoked at once.
 - Good, because the long-lived part is narrow: it mints tokens for one project and cannot read secrets itself.
-- Good, because the same signed-token format can be shared with Flisk Account verification code.
+- Good, because the same signed-token format can be used for human access tokens (ADR-0007), so one verifier serves both.
 - Bad, because a server-side check on each request adds a storage read and a dependency on the revocation store.
 - Bad, because the minting credential is still long-lived and must be protected and rotated.
 
@@ -77,9 +77,9 @@ Adopt Option D.
 
 **Bootstrap credential.** Each principal has one bootstrap credential, shown once at creation. Only a keyed hash is stored, in tenant Durable Object storage (ADR-0003). It can call exactly one endpoint, the token exchange, and cannot read secrets. Rotating it creates a new one and revokes the old one in the same write.
 
-**Scopes.** A scope uses the vocabulary of ADR-0009: a resource (project, environment, optional secret name prefix), actions (`list`, `read`, `reveal`, `write`) and constraints (`version=current`). `read` returns metadata only; a token needs `reveal` to get a value. There is no per-secret scope in v1; a prefix (a plain string match, ADR-0009) narrows it. The scope comes from the principal's grant (`reader` or `editor`, ADR-0009). A machine token never deletes (ADR-0009). Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
+**Scopes.** A scope uses the vocabulary of ADR-0009: a resource (project, environments, optional secret name prefix), actions (`list`, `read`, `reveal`, `write`) and constraints (`version=current`). `read` returns metadata only; a token needs `reveal` to get a value. There is no per-secret scope in v1; a prefix (a plain string match, ADR-0009) narrows it. The scope comes from the principal's grant (`reader` or `editor`, ADR-0009). A machine token never deletes (ADR-0009). Scopes are validated on minting and again on use. A principal cannot widen its own scopes.
 
-**Access tokens.** The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret. Secrets Store bindings are read with an async `get()` and secrets are account-level (https://developers.cloudflare.com/secrets-store/integrations/workers/) The Secrets Store overview page labels it "Available in open beta" (https://developers.cloudflare.com/secrets-store/, checked 2026-12-05), so a beta dependency holds the token-signing key; keeping the Worker-secret fallback is therefore required, not optional. Token values never contain secret values.
+**Access tokens.** secrets is the only issuer of machine tokens; Flisk Account issues none (C8 in `CONFLICTS-AND-OPEN-QUESTIONS.md`). The exchange returns a token with `sub` (principal id), `prj` (project id), `scp` (the scope set, compact), `jti`, `iat`, `exp`, `aud` (the secrets API), and `kid`. Lifetime is 15 minutes by default and configurable down to a fixed minimum. Signing uses Ed25519 with keys held in Secrets Store or a Worker secret. Secrets Store bindings are read with an async `get()` and secrets are account-level (https://developers.cloudflare.com/secrets-store/integrations/workers/) The Secrets Store overview page labels it "Available in open beta" (https://developers.cloudflare.com/secrets-store/, checked 2026-12-05), so a beta dependency holds the token-signing key; keeping the Worker-secret fallback is therefore required, not optional. Token values never contain secret values. Access tokens are verified by signature and are never stored; only their `jti`, subject, scope, issue and expiry times are kept. The bootstrap credential is the only machine credential that is stored, as a keyed hash. There is no separate proof of possession in v1: a client gets a new access token by presenting its bootstrap credential to the exchange again.
 
 **Verification.** Every request verifies the signature, `aud`, and `exp`, then checks the principal's revocation generation against a Durable Object keyed by principal id (a Durable Object serialises access and is strongly consistent; https://developers.cloudflare.com/durable-objects/api/storage-api/). KV is not used for revocation because its propagation delay is too uncertain for this check (KV changes can take up to 60 seconds or more to be visible in other locations, and negative lookups are cached too: https://developers.cloudflare.com/kv/concepts/how-kv-works/).
 
@@ -102,12 +102,12 @@ Bad:
 
 - Every machine call makes at least one Durable Object round trip. Latency and cost must be measured. Published pricing is $0.15 per million requests plus duration at $12.50 per million GB-s (https://developers.cloudflare.com/durable-objects/platform/pricing/) [UNVERIFIED: latency at expected volume needs measurement].
 - Bootstrap credentials are still long-lived. Their protection depends on how they are stored by users.
-- Scripts must refresh tokens, which means a small client library is required for each supported language.
+- Scripts must get new tokens from the exchange before the old ones expire, which means a small client library is required for each supported language.
 
 Risks:
 
 - The signing key is high value. A compromise forges tokens for all projects until the key is rotated. Key rotation must be designed before launch (see ADR-0005).
-- Clock skew between the Worker and a client can cause spurious expiry failures. Clients must refresh early.
+- Clock skew between the Worker and a client can cause spurious expiry failures. Clients must get a new token early.
 - Scope creep: teams will ask for wildcards across projects. Refusing them is required to keep the model honest.
 
 ## Open Questions

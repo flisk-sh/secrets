@@ -1,7 +1,7 @@
 # ADR-0018: Personal Data We Hold, Residency and Jurisdiction, Retention, Deletion, and What We Will Not Claim
 
 - Status: Proposed
-- Date: 2026-12-20
+- Date: 2026-12-21
 
 ## Context
 
@@ -58,7 +58,7 @@ Concretely:
 
 1. **Personal data inventory.** The following are personal data and are stored; everything else is out of scope:
    - Account identity from GitHub sign-in: GitHub login, numeric user ID, and email only if the user shares it with us. Name is not stored.
-   - Session and token metadata: token ID, subject, scope, issue and expiry times, and last-used time. The token value is never stored, only a hash [UNVERIFIED: internal cross-reference, hash scheme to be checked against ADR-0008].
+   - Session and token metadata: token ID, subject, scope, issue and expiry times, and last-used time. Token values are never stored. Machine bootstrap credentials (ADR-0008) and human session IDs and refresh tokens (ADR-0007) are stored only as keyed hashes. Machine access tokens are signed and not stored; only their token ID and the metadata above are kept. Human access tokens are bound to the server-side session record (ADR-0007).
    - Audit entries: a salted actor reference that resolves to the actor ID while the account exists (ADR-0011), action, secret name or ID, timestamp, and source IP truncated to a network prefix. Audit entries never include secret values.
    - Rate-limit and abuse counters: keyed by a salted hash of IP and account ID, with a short time-to-live (ADR-0014).
    - Secret contents: encrypted. We treat them as customer content and do not read them outside a user-initiated request. Plaintext secret values are never written to logs, audit entries, or error messages, and are returned only in response to an authenticated, user-initiated read.
