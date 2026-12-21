@@ -61,7 +61,8 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 ### Highest-risk unconfirmed items
 
 - Resolved (flisk-sh/secrets#4): the KEK is no longer in Secrets Store (ADR-0005), so its versioning and beta status no longer matter for it
-- Ed25519 import path in Workers (0008), AES-KW support (0004)
+- Resolved (flisk-sh/secrets#7): Ed25519 imports a private key as pkcs8 or jwk, not raw, under local workerd (0008); the deployed run is still to do
+- AES-KW support (0004)
 - WebAuthn PRF support matrix (0006, 0015)
 - Resolved (flisk-sh/secrets#5): R2 lock rules can be removed by admins, so ADR-0011 adds a second anchor in a second account (0011, 0013)
 - Pricing and plan limits across all products
