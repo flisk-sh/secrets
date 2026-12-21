@@ -1,6 +1,6 @@
 # ADR-0015: CLI and SDK, Local Env-Var Injection, and Browser Integration
 
-- Status: Proposed, blocked by flisk-sh/secrets#13
+- Status: Accepted
 - Date: 2026-12-21
 
 ## Context
@@ -109,4 +109,4 @@ We choose **Option B**, with Option C and Option D rejected.
 - ADR-0009: Authorization model
 - ADR-0011: Audit log
 - Cloudflare Workers, Durable Objects, D1, KV, Secrets Store documentation (checked 2026-12-05: D1 10 GB per database on Paid, https://developers.cloudflare.com/d1/platform/limits/; DO soft limit 1,000 req/s per object, https://developers.cloudflare.com/durable-objects/platform/limits/; Secrets Store open beta, https://developers.cloudflare.com/secrets-store/; Workers CPU limits, https://developers.cloudflare.com/workers/platform/limits/)
-- WebAuthn Level 3 and the PRF extension [UNVERIFIED: sources conflict on versions; caniuse lists PRF in Chrome 116+, Firefox 139+ and reports Safari/iOS gaps, with cross-device Safari flow failing; authenticators need hmac-secret] (https://caniuse.com/mdn-api_credentialscontainer_get_publickey_option_extensions_prf)
+- WebAuthn Level 3 and the PRF extension: the browser matrix, its sources (read 2026-12-21) and the fallback are in ADR-0006, "PRF support". The extension is modeled on CTAP2 `hmac-secret` (https://www.w3.org/TR/webauthn-3/#prf-extension).
