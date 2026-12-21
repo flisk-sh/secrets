@@ -5,7 +5,7 @@
 
 ## Context
 
-secrets runs entirely on Cloudflare: Workers for the API, one SQLite-backed Durable Object per tenant for ciphertext, metadata, versions and the audit log (ADR-0003), KV for read-mostly configuration, and R2 for backups and any large encrypted blobs. The key encryption key (KEK) lives in Cloudflare Secrets Store and is bound into the Worker (ADR-0004, ADR-0005). Backups and disaster recovery are in ADR-0013.
+secrets runs entirely on Cloudflare: Workers for the API, one SQLite-backed Durable Object per tenant for ciphertext, metadata, versions and the audit log (ADR-0003), KV for read-mostly configuration, and R2 for backups and any large encrypted blobs. The key encryption key (KEK) is a Workers secret per `kid`, bound into the Worker (ADR-0004, ADR-0005). Backups and disaster recovery are in ADR-0013.
 
 This ADR decides how code and configuration reach each environment, where the bindings and resource names are declared, how the vault gets its own secrets without a chicken-and-egg problem, how schema changes in tenant Durable Object storage are applied, and how a release is staged and rolled back. The vault is a small project with one or two maintainers, so the design must be simple enough to run from a runbook.
 
@@ -56,13 +56,13 @@ All Cloudflare resources, including Workers scripts, D1, KV, R2, DNS, and Secret
 
 We choose **Option B**.
 
-**Environments.** Three environments: `local` (`wrangler dev` with local Durable Objects; point-in-time recovery does not run locally, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), `staging` (a separate Cloudflare account or at least separate Durable Object namespaces, KV, R2, and Secrets Store entries, with its own domain), and `production`. Staging never shares a KEK with production. The KEK ids differ, so a staging leak cannot unwrap production DEKs.
+**Environments.** Three environments: `local` (`wrangler dev` with local Durable Objects; point-in-time recovery does not run locally, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/), `staging` (a separate Cloudflare account or at least separate Durable Object namespaces, KV, R2, and Secrets Store entries, with its own domain), and `production`. Staging never shares a KEK with production. Each environment generates its own key material in its own Worker, so a staging leak cannot unwrap production DEKs; the `kid` values may be equal and are not relied on to differ.
 
-**Wrangler config.** `wrangler.toml` is the single declaration of Worker name, routes, compatibility date, Durable Object classes and class migrations, KV namespace IDs, R2 bucket names, and Secrets Store binding names per environment. Secret values are never in this file. The file is reviewed like code.
+**Wrangler config.** `wrangler.toml` is the single declaration of Worker name, routes, compatibility date, Durable Object classes and class migrations, KV namespace IDs, R2 bucket names, and, in the `required` list of the `secrets` property, the `KEK_*` secret names per environment (ADR-0005). Secret values are never in this file, and no `vars` entry may use a `KEK_*` name (flisk-sh/secrets#89). The file is reviewed like code.
 
 **Bootstrap of the vault's own secrets.** This is the rule that resolves the chicken-and-egg problem:
 
-1. An operator creates the environment's KEK with a `secrets bootstrap kek` command run from a trusted machine. The command generates 256 random bits locally, writes them to the environment's Secrets Store entry through an API token that has Secrets Store write permission only (Account Secrets Store Edit; https://developers.cloudflare.com/secrets-store/integrations/workers/), and prints a fingerprint (not the key) for the runbook.
+1. An operator creates the environment's KEK with a `secrets bootstrap kek` command run from a trusted machine. The command generates 256 random bits locally, adds them as the Workers secret `KEK_<kid>` with `wrangler versions secret put` (ADR-0005; https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21), and prints a fingerprint (not the key) for the runbook. Which token it uses is flisk-sh/secrets#19.
 2. The operator writes the offline break-glass copy required by ADR-0005 on the same occasion. The bootstrap command refuses to proceed unless the operator confirms that step.
 3. The Worker reads the KEK only through its binding. Its startup code records the `kid` and refuses to serve writes if the id is missing.
 4. CI never receives a KEK, a KEK-writing token, or a copy of the break-glass material. CI tokens can deploy Workers, export tenant Durable Objects for ADR-0013, and read non-secret config.
@@ -76,7 +76,7 @@ We choose **Option B**.
 
 **Rollback.** There are three distinct rollbacks, and the runbook names each one:
 
-- Code rollback: redeploy the previous Worker version. This is the fast path and does not touch data. Rollback does not change connected resources (https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/).
+- Code rollback: redeploy the previous Worker version. This is the fast path and does not touch data. Never roll back to a version that does not bind a `KEK_*` name still used by any row (ADR-0005). Rollback does not change connected resources (https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/).
 - Schema rollback: none by default. Because migrations are forward-only and expand and contract keeps old code working, the usual response is to roll code back and leave the schema alone.
 - Data rollback: restore the affected tenant object with Durable Object point-in-time recovery (in place, any point in the last 30 days, undone with the bookmark it returns), or from an export under ADR-0013 for anything older (https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/). This is a rehearsed drill, not an automatic step.
 
@@ -100,7 +100,7 @@ We choose **Option B**.
 - The CI deploy token is a high-value target. A leak allows code changes to production. Mitigations are environment-scoped secrets, the approval gate, the minimum permission set, and rotation. Compromise of a deploy token must not expose the KEK, which is the point of keeping the KEK out of CI.
 - A Worker version that is rolled back may still reference a binding that has since been removed (documented: rollback is refused when the target version binds an R2 bucket, KV namespace or queue that no longer exists, and rollback does not change connected resources; the page does not say what happens for a removed Secrets Store binding: https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/) [UNVERIFIED: behaviour for removed Secrets Store bindings]. The runbook requires bindings to be kept until the rollback window closes.
 - Gradual deployment may not cover Durable Object class migrations (confirmed: not supported, use `wrangler deploy`; https://developers.cloudflare.com/workers/configuration/versions-and-deployments/gradual-deployments/). Those changes are treated as breaking and go through a full staged release.
-- A bootstrap command that is run twice against the same environment could overwrite a KEK. It must refuse if a KEK already exists, and the refusal must be tested.
+- A bootstrap command that is run twice against the same environment could overwrite a KEK. It must refuse if a `KEK_*` secret with that name already exists, and the refusal must be tested.
 
 ## Open Questions
 

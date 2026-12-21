@@ -25,11 +25,11 @@ The ADR set contradicted itself in 13 places. The owner decided each, taking the
 ## 2. Top 10 open questions
 
 1. Answered (C1): one SQLite-backed Durable Object per tenant; the limits relied on are in ADR-0003.
-2. Is Secrets Store available, versioned and protected from account-admin read-back, or must the KEK be a Workers secret (ADR-0004/0005)? [VERIFY]
+2. Answered (flisk-sh/secrets#4, 2026-12-21): the KEK is a Workers secret per `kid`, never overwritten (ADR-0005). Secrets Store has no versions and is in open beta (https://developers.cloudflare.com/secrets-store/, read 2026-12-21).
 3. Answered (C4): the feature list is in ADR-0006; a machine gets no plaintext from a ZK vault. Sharing waits for flisk-sh/secrets#82.
 4. Answered (C7): the vocabulary is in ADR-0009; `read` is not `reveal`.
 5. What KEK usage-counter threshold forces rotation given random 96-bit IVs (ADR-0004)?
-6. Who holds the three break-glass shares, and who owns the yearly recovery drill (ADR-0005)?
+6. Answered (flisk-sh/secrets#4, 2026-12-21): the project owner holds all three shares in three places and owns the yearly drill (ADR-0005).
 7. What are the audit, backup, session-metadata and deletion-tail retention periods (ADR-0013, 0018)?
 8. Which browsers and authenticators support passkey PRF, and when does the Flisk browser provider support it (ADR-0006/0015)? [VERIFY]
 9. Partly answered (C9): the chain hashes a salted actor reference, so deletion does not break it (ADR-0011). Backups are still open.
@@ -43,7 +43,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 
 - **0017 data rollback:** D1 Time Travel restores in place and destructively. It cannot restore into a new database, so the rehearsed drill needs redesign. Since C1 the drill uses Durable Object point-in-time recovery (ADR-0017); flisk-sh/secrets#6 follows that.
 - **0016 audit retention:** Workers Logs keep 7 days at most (primary source confirmed 2026-12-05, https://developers.cloudflare.com/workers/observability/logs/workers-logs/; no shorter setting documented). Audit events must go to durable storage; since C9 that is tenant Durable Object storage (ADR-0011).
-- **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected); a region-bound KEK needs another custody design (ADR-0005).
+- **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected). Since flisk-sh/secrets#4 the KEK is a Workers secret, which documents no location either; a region-bound KEK needs Option C of ADR-0005.
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.
 - **0014 rate limiting:** WAF rate limiting is not IP-only, which weakens the reason for the Worker layer. The binding is per-location and approximate, so exact lockout counters need a Durable Object (also 0007, 0010).
 - **0010 HTTPS:** "refuse, don't redirect" may not be achievable with Always Use HTTPS.
@@ -59,7 +59,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 
 ### Highest-risk unconfirmed items
 
-- Secrets Store versioning and read-back protection (ADR-0005 KEK choice); GA status is now known: open beta, one store and 100 secrets per account
+- Resolved (flisk-sh/secrets#4): the KEK is no longer in Secrets Store (ADR-0005), so its versioning and beta status no longer matter for it
 - Ed25519 import path in Workers (0008), AES-KW support (0004)
 - WebAuthn PRF support matrix (0006, 0015)
 - Whether R2 lock rules can be bypassed by admins (0011, 0013)

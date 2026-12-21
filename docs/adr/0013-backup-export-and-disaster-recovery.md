@@ -5,7 +5,7 @@
 
 ## Context
 
-secrets stores secrets as envelope-encrypted records (ADR-0004). Each secret version is a row in tenant Durable Object storage (ADR-0003) holding a wrapped DEK and a ciphertext. The KEK that unwraps DEKs lives in Cloudflare Secrets Store and has an offline break-glass copy (ADR-0005). Storage contents are therefore ciphertext plus wrapped keys. A copy of the database alone does not reveal plaintext, but a copy without the matching KEK is unrecoverable.
+secrets stores secrets as envelope-encrypted records (ADR-0004). Each secret version is a row in tenant Durable Object storage (ADR-0003) holding a wrapped DEK and a ciphertext. The KEK that unwraps DEKs is a Workers secret and has an offline break-glass copy (ADR-0005). Storage contents are therefore ciphertext plus wrapped keys. A copy of the database alone does not reveal plaintext, but a copy without the matching KEK is unrecoverable.
 
 Three things can go wrong that backups must cover: data loss or corruption in tenant Durable Object storage or R2 (bad migration, bad deploy, operator error), loss or lock-out of the Cloudflare account, and loss of the KEK version that wrapped a given row. This ADR decides what is backed up, how it is restored and tested, how users export their own data, and what happens when the KEK is gone. It builds on the audit log (ADR-0011), which must also be recoverable.
 
@@ -70,7 +70,7 @@ Concretely:
 
 ### What happens if the KEK is lost
 
-If a KEK version is lost from Secrets Store and no break-glass copy can be assembled, every DEK wrapped under it is unrecoverable, and so is every secret value those DEKs protect. This is the one failure we cannot repair from backups. The design makes it bounded and visible:
+If a KEK version is lost from its Workers secret and no break-glass copy can be assembled, every DEK wrapped under it is unrecoverable, and so is every secret value those DEKs protect. This is the one failure we cannot repair from backups. The design makes it bounded and visible:
 
 - Rows record their `kid`, so the loss is detectable: a daily check reports any row whose `kid` is not loadable.
 - Break-glass (ADR-0005) is the primary recovery. It is used only in such a disaster, never for routine access. Backups alone do not help, because the exports are ciphertext under the same KEK.
@@ -106,7 +106,7 @@ If a KEK version is lost from Secrets Store and no break-glass copy can be assem
 - Is the 30-day Durable Object point-in-time recovery window long enough for the mistakes we expect, or do we need the daily export to cover most cases?
 - Should the export bundle use a recovery passphrase, a recovery key file, or both?
 - Should restores of audit segments be replayed, or is a snapshot at export time enough for v1?
-- Who besides the owner, if anyone, may trigger a restore, and does that need two people as in break-glass?
+- Who besides the owner, if anyone, may trigger a restore, and does that need two people? Break-glass does not: the owner may start it alone (ADR-0005).
 - Do we publish the drill results publicly, or keep them internal?
 
 ## References

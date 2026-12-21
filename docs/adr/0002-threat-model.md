@@ -52,7 +52,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **TB2 CLI or machine client to Worker.** TLS, bearer tokens with scope and expiry. The client may be a developer laptop or a CI runner.
 - **TB3 Worker to Durable Object.** Internal binding: the Worker obtains a Durable Object stub through the `DurableObjectNamespace` on its `env` bindings (https://developers.cloudflare.com/durable-objects/api/namespace/), not through a public route we expose. We treat the DO as holding per-tenant state and serialising writes.
 - **TB4 Worker or DO to storage (Durable Object storage, D1, KV, R2).** Storage is assumed readable by anyone with platform access. Confidentiality here depends on encryption, not on storage ACLs.
-- **TB5 Worker to KEK source (Secrets Store or Worker secret).** The most sensitive crossing. Only the code path that decrypts may reach it.
+- **TB5 Worker to KEK source (a Workers secret per `kid`, ADR-0005).** The most sensitive crossing. Only the code path that decrypts may reach it.
 - **TB6 Flisk Account to secrets.** Signed identity assertions. We trust the signature and expiry, not the presence of a header.
 - **TB7 Cloudflare control plane to deployment.** Dashboard, API tokens, and deploy credentials. Sits above everything else.
 - **TB8 Build and dependencies to runtime.** Any code we ship is trusted at runtime. Lockfiles and pinned actions shrink this boundary but do not remove it.

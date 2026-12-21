@@ -117,7 +117,7 @@ None of these limits blocks the design: a vault of small secrets stays far below
 
 - Do we need a point-in-time restore of DO storage, or are scheduled encrypted snapshots to R2 enough? Answer: both. Durable Object point-in-time recovery covers the last 30 days, and exports to R2 cover older mistakes and loss of the account (ADR-0013).
 - What is the maximum secret size we accept, and does it keep each object well inside storage limits? (see 8 MB row limit, https://developers.cloudflare.com/durable-objects/platform/limits/)
-- Where does the KEK live, and does a Secrets Store binding or a separate key service hold it? Wrapped DEKs are stored with each version (ADR-0004). (See the key-management ADR.)
+- Where does the KEK live? Answered: a Workers secret per `kid` (ADR-0005, flisk-sh/secrets#4). Wrapped DEKs are stored with each version (ADR-0004).
 - How do cross-tenant admin listings work without weakening isolation?
 - Do we shard a single tenant across multiple objects when a vault grows, and if so, how is version ordering kept?
 
