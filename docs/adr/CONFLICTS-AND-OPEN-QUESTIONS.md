@@ -4,7 +4,7 @@ Status: review notes, 2026-12. Produced by reading all 20 ADRs. Section 1 is his
 
 ## 1. Contradictions (resolved)
 
-The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0001, 0002, 0003, 0004, 0005, 0008, 0013, 0014, 0015, 0016 and 0018 are Accepted (2026-12-21); every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
+The ADR set contradicted itself in 13 places. The owner decided each, taking the recommended option where one was given, and the affected ADRs were amended in the PR named. The C1 spike on Durable Object limits is in ADR-0003, "Platform limits relied on". ADR-0001, 0002, 0003, 0004, 0005, 0008, 0012, 0013, 0014, 0015, 0016 and 0018 are Accepted (2026-12-21); every other ADR from 0001 to 0020 stays Proposed and names the open issue that blocks it in its Status line.
 
 | Conflict | Decision | Date | PR |
 |---|---|---|---|
@@ -37,7 +37,7 @@ The ADR set contradicted itself in 13 places. The owner decided each, taking the
 
 ## 3. Verification status
 
-The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: first from search excerpts, then against the primary developers.cloudflare.com pages. `w3.org`, `w3c.github.io` and MDN were unreachable, so the WebAuthn PRF items were not primary-sourced. On 2026-12-21 the WebAuthn Level 3 source and MDN browser-compat-data were read from raw.githubusercontent.com instead (flisk-sh/secrets#13). Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (42 tags left in ADR-0001 to 0020 on 2026-12-21, mostly project decisions or things that need measurement).
+The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: first from search excerpts, then against the primary developers.cloudflare.com pages. `w3.org`, `w3c.github.io` and MDN were unreachable, so the WebAuthn PRF items were not primary-sourced. On 2026-12-21 the WebAuthn Level 3 source and MDN browser-compat-data were read from raw.githubusercontent.com instead (flisk-sh/secrets#13). Open items are tagged `[UNVERIFIED: reason]` inline in each ADR (41 tags left in ADR-0001 to 0020 on 2026-12-21, mostly project decisions or things that need measurement).
 
 ### Corrections that change a design
 
