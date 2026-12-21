@@ -28,6 +28,7 @@ Decided: recommended resolution / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
 **C7. Machine permission model (ADR-0008, 0009, 0010, 0012, 0015).** ADR-0008 scopes are project + secret selector (name or prefix) + environment + actions (read, write, list). ADR-0009 says machines hold only reader or editor and grants are never per secret in v1. ADR-0010 adds `secrets:reveal`; ADR-0012 adds `current`-only; ADR-0015 adds origin scoping.
 Resolution: one vocabulary: resource (project, environment, optional prefix), actions (list, read, reveal, write), constraints (version=current, origin). Decide whether `read` equals `reveal`. Keep prefix selectors for CI and amend ADR-0009.
+Decided: recommended vocabulary in ADR-0009; `read` is not `reveal` (`read` is metadata only); machine tokens cannot delete / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C8. Token issuer and proof of possession (ADR-0007, 0008, 0010, 0014, 0018).** ADR-0010 says bearer tokens come from Flisk Account; ADR-0007/0008 say secrets issues its own sessions and Ed25519 tokens. ADR-0014 says machine refresh uses proof of possession "see ADR-0008", but ADR-0008 has only a bootstrap-credential exchange. ADR-0018 says tokens are stored as a hash; ADR-0008 hashes only the bootstrap credential.
 Resolution: Flisk Account is identity provider only; secrets is token issuer. Add proof of possession to ADR-0008 or change ADR-0014. Clarify what is hashed.
