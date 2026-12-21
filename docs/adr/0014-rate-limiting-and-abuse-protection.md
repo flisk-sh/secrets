@@ -1,6 +1,6 @@
 # ADR-0014: Per-token and per-IP rate limiting, enumeration protection, and sign-in bot protection
 
-Status: Proposed, blocked by flisk-sh/secrets#10
+Status: Accepted
 
 Date: 2026-12-21
 
@@ -29,7 +29,7 @@ Limits must protect the service without locking out legitimate users behind shar
 Configure rate-limiting rules at the zone or route level, keyed on client IP and path.
 
 - Pros: no application code; blocks traffic before it spends Worker CPU (rate limiting rules run in the `http_ratelimit` request phase, after custom rules, as part of the zone's security phase sequence ahead of the origin; docs describe the phase order but do not state in so many words that this precedes Worker execution, so that part is inferred: https://developers.cloudflare.com/waf/feature-interoperability/; same-zone Worker `fetch()` subrequests are not evaluated by WAF custom or managed rules; whether they are rate limited is not stated there) [UNVERIFIED: Worker-vs-rate-limit ordering inferred, not stated]; well understood by operators.
-- Cons: keys on IP only, so it cannot limit per token or per principal; NAT and CI runners share IPs; rule configuration lives outside the repository unless managed as code (Terraform `cloudflare_ruleset`; the old `cloudflare_rate_limit` resource is deprecated) (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/). CORRECTION: keying is not IP-only; characteristics (headers, cookies, etc.) are available, but which ones depend on plan, with the richest set on Enterprise/Advanced Rate Limiting. Per the availability table (https://developers.cloudflare.com/waf/rate-limiting-rules/): Free and Pro count by IP only; Business and Enterprise (app security) by IP or IP with NAT support; only Enterprise with Advanced Rate Limiting adds headers, cookies, query, host, ASN, country, path, JA3/JA4, JSON field, body. Rule counts: Free 1, Pro 2, Business 5, Enterprise 100; counting periods: Free 10 s, Pro up to 1 min, Business up to 10 min. Characteristics list: https://developers.cloudflare.com/waf/rate-limiting-rules/parameters/. Rate limiting rules are approximate and counter updates can lag by a few seconds. [UNVERIFIED: the target zone's plan is a project decision]
+- Cons: keys on IP only, so it cannot limit per token or per principal; NAT and CI runners share IPs; rule configuration lives outside the repository unless managed as code (Terraform `cloudflare_ruleset`; the old `cloudflare_rate_limit` resource is deprecated) (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/). CORRECTION: keying is not IP-only; characteristics (headers, cookies, etc.) are available, but which ones depend on plan, with the richest set on Enterprise/Advanced Rate Limiting. Per the availability table (https://developers.cloudflare.com/waf/rate-limiting-rules/): Free and Pro count by IP only; Business and Enterprise (app security) by IP or IP with NAT support; only Enterprise with Advanced Rate Limiting adds headers, cookies, query, host, ASN, country, path, JA3/JA4, JSON field, body. Rule counts: Free 1, Pro 2, Business 5, Enterprise 100; counting periods: Free 10 s, Pro up to 1 min, Business up to 10 min. Characteristics list: https://developers.cloudflare.com/waf/rate-limiting-rules/parameters/. Rate limiting rules are approximate and counter updates can lag by a few seconds (re-read 2026-12-21). The zone plan is decided below (flisk-sh/secrets#10).
 
 ### Option B: Application-level counters in a Durable Object per key
 
@@ -54,18 +54,34 @@ Use a platform rate-limit binding for broad, cheap, approximate limits on genera
 
 Choose Option C, with edge WAF rules as a coarse outer layer (Option A) and Turnstile on sign-in and token-issuance flows.
 
-Layers, outermost first:
+Layers, outermost first. The binding and the WAF are coarse backstops. Every exact limit is a Durable Object counter (flisk-sh/secrets#10, 2026-12-21).
 
-1. Edge WAF rules (managed by configuration in the repository where the platform supports it) cap raw request rates per IP for the whole zone. They are a volumetric backstop, not the primary control. Management as code is supported via Terraform `cloudflare_ruleset` (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/).
-2. Workers rate-limit binding on general API routes: per IP and per authenticated principal. Approximate counting is accepted here because the goal is cost and abuse containment, not exact fairness (binding takes a caller-supplied key; counting is per location and approximate; the `limit()` call takes a `key` that can be any string, and the docs recommend user, API-key or tenant identifiers and advise against IP addresses as keys because many users can share one, which cuts against the per-IP use proposed here, so per-IP keying remains acceptable only as a coarse backstop; an optional `delta` weights a call) (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
-3. Durable Object counters, exact, for:
-   - sign-in and callback routes: per IP and per account identifier, with a global cap per IP prefix;
+1. **WAF (zone, as code): volumetric per-IP backstop only.** One rate limiting rule on the API paths (`/v1/`, which include sign-in, callback and token routes), counted per IP. It is not the primary control for any path. It is managed as code with Terraform `cloudflare_ruleset` (https://developers.cloudflare.com/terraform/additional-configurations/rate-limiting-rules/).
+2. **Workers rate-limit binding: cheap, approximate, per location.** Used on general API routes only. Keys are principal or token ids, not raw IPs; an IP key is only a coarse fallback for unauthenticated requests. It is not used on sign-in, callback, token exchange, session refresh, reveal or export; those use layer 3. The binding page says limits "are approximate and apply separately in each Cloudflare location", `period` "Must be either 10 or 60", the key "can be any `string`", IP addresses are "not recommended" as keys because many users can share one, and "For a strict limit across locations ... implement a rate limiter with Durable Objects". Bindings that share a `namespace_id` share counters per location, still not strictly (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/, re-read 2026-12-21).
+3. **Durable Object per key: exact counters.** One object per key (a principal, token, session family, vault, project or IP prefix) holds the counter and checks and updates it in one step before the request is allowed, as the binding page advises for a strict limit. Exact counters cover:
+   - sign-in and callback routes: per account identifier, with progressive delay after failures (below), and a cap per IP prefix;
    - machine token exchange and human session refresh: per principal, and per session family for humans (ADR-0007);
    - secret reveal: per token and per vault, with a stricter budget than metadata reads;
    - bulk export (ADR-0013): per principal and per project, with a stricter budget than reveal.
-4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for the machine token exchange, which presents the principal's bootstrap credential (ADR-0008). There is no separate proof of possession in v1; the exchange has its own per-principal limit (below).
+4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for the machine token exchange, which presents the principal's bootstrap credential (ADR-0008). There is no separate proof of possession in v1; the exchange has its own per-principal limit (layer 3).
 
-Concrete starting values are placeholders to be tuned, not commitments. The defaults table lives in configuration, and every value is documented with its rationale.
+Zone plan: Free; WAF characteristics available: IP; rules available: 1. This is the zone's plan; the Workers plan is Paid. On Free the rule can match on Path and Verified Bot only and can count only by IP (path as a counting characteristic needs Advanced Rate Limiting, Option A), the counting period and the mitigation timeout are 10 s (https://developers.cloudflare.com/waf/rate-limiting-rules/, re-read 2026-12-21). Free has no Host field, so the rule covers `/v1/` on every host of the zone. Decision: Free zone plan, WAF as a per-IP backstop only / odykyi / 2026-12-21 (flisk-sh/secrets#10). A paid plan adds nothing the design needs, because exact limits are in layer 3.
+
+Durable Object request budget. A limited request makes one Durable Object call per key it is counted under. Volumes are assumed for 1,000 human users and 1,000 machine principals: 2 sign-ins (with their callbacks, counted together) per user per day; 20 token exchanges per machine per day; 32 session refreshes per user per day (8 hours of use with 15-minute tokens, ADR-0007, ADR-0008); 10,000 reveals and 10 exports per day [UNVERIFIED: volumes are assumed, not measured, flisk-sh/secrets#104]. A month is 30 days.
+
+| Path | Key | DO calls per request | Expected req/day | DO req/month | 3x headroom req/month |
+|---|---|---|---|---|---|
+| sign-in and callback | account id, IP prefix | 2 | 2,000 | 120,000 | 360,000 |
+| machine token exchange | principal | 1 | 20,000 | 600,000 | 1,800,000 |
+| human session refresh | principal, session family | 2 | 32,000 | 1,920,000 | 5,760,000 |
+| reveal | token id, vault id | 2 | 10,000 | 600,000 | 1,800,000 |
+| export | principal, project id | 2 | 10 | 600 | 1,800 |
+| general API read | token id | 0 (binding) | n/a | n/a | n/a |
+| Total | | | 64,010 requests, 108,020 DO calls | 3,240,600 | 9,721,800 |
+
+Cost on Workers Paid: 1 million requests a month are included, then $0.15 per million, and billable usage is rounded up to the next million (https://developers.cloudflare.com/durable-objects/platform/pricing/, re-read 2026-12-21). At the expected volume, 2,240,600 billable requests round to 3 million: $0.45 per month. With 3x headroom, 8,721,800 round to 9 million: $1.35 per month. This is on top of the Workers Paid minimum of $5 per month. Duration is billed at 128 MB while an object is active; at an assumed 10 ms active per call that is about 4,100 GB-s a month (12,400 with headroom), inside the 400,000 GB-s included. Each call writes about one counter row, inside the 50 million rows written included. An object has a soft limit of 1,000 requests per second (https://developers.cloudflare.com/durable-objects/platform/limits/, re-read 2026-12-21). Per-principal, per-token and per-account objects stay far below it. An IP prefix or a vault under attack is one hot object: its counter rejects early, the WAF rule caps per-IP traffic in front of it, and any global cap is sharded across several objects.
+
+Concrete starting values are placeholders to be tuned, not commitments (flisk-sh/secrets#104). The defaults table lives in configuration, and every value is documented with its rationale.
 
 Brute-force and enumeration protection:
 
@@ -80,7 +96,7 @@ DoS posture on Workers:
 - Expensive operations (encryption, hash verification, large listings) have their own budgets and page sizes; no endpoint performs unbounded subrequests.
 - The service degrades by returning 429 or 503, never by partially completing a sensitive write.
 
-Limiter failure policy: if the exact counter for sign-in, reveal or export cannot be reached, the request fails closed (503). If the approximate binding fails, the request proceeds but is recorded as degraded, and the error rate is alerted on.
+Limiter failure policy, per layer: if an exact Durable Object counter (layer 3) for sign-in, callback, token exchange, session refresh, reveal or export cannot be reached, the request fails closed (503), and the 503 rate is alerted on. If the approximate binding (layer 2) fails, the request proceeds but is recorded as degraded, and the error rate is alerted on. The WAF rule (layer 1) is outside the Worker; if it is missing, layer 3 still covers the sensitive paths and layer 2 the general routes.
 
 Keying and privacy: IPv6 is aggregated to a /64 prefix. Counter keys are keyed hashes, and raw IPs are not kept beyond the active window.
 
@@ -105,10 +121,10 @@ Risks:
 
 ## Open Questions
 
-- What are the starting numbers for sign-in, token issuance and reveal, and who may change them?
+- What are the starting numbers for sign-in, token issuance and reveal, and who may change them (flisk-sh/secrets#104)?
 - Should an owner be able to allowlist an IP range for their own vault, and how is that audited?
-- How long may IP-keyed counters live, given the privacy notice?
-- Do we need a fallback for users who cannot run Turnstile?
+- How long may IP-keyed counters live, given the privacy notice (flisk-sh/secrets#104)?
+- Do we need a fallback for users who cannot run Turnstile (flisk-sh/secrets#105)?
 - Which limits apply to the Flisk browser passkey flow, which may use a different sign-in path?
 
 ## References
@@ -118,4 +134,4 @@ Risks:
 - ADR-0009: Authorization model
 - ADR-0010: API design (error shapes and status codes)
 - ADR-0011: Append-only audit log
-- Cloudflare Workers rate-limiting binding, WAF rate-limiting rules, Durable Objects and Turnstile documentation (URLs inline above; checked via search excerpts, direct fetch was blocked)
+- Cloudflare Workers rate-limiting binding, WAF rate-limiting rules, Durable Objects and Turnstile documentation (URLs inline above; the binding, WAF rate limiting rules and Durable Objects limits and pricing pages were re-read from the primary pages on 2026-12-21)
