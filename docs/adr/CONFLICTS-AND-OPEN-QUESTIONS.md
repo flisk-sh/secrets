@@ -45,6 +45,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 - **0016 audit retention:** Workers Logs keep 7 days at most (primary source confirmed 2026-12-05, https://developers.cloudflare.com/workers/observability/logs/workers-logs/; no shorter setting documented). Audit events must go to durable storage; since C9 that is tenant Durable Object storage (ADR-0011).
 - **0018 KEK residency:** CONFIRMED from the primary page (https://developers.cloudflare.com/secrets-store/): Secrets Store is stored across all Cloudflare data centers and documents no jurisdiction or location hint. The residency promise now excludes KEK access (ADR-0018 corrected). Since flisk-sh/secrets#4 the KEK is a Workers secret, which documents no location either; a region-bound KEK needs Option C of ADR-0005.
 - **0011 checkpoint signing:** a Worker can read a Secrets Store key, so signing there does not protect against a compromised Worker or admin.
+- **0011 audit anchor:** CONFIRMED from the primary page (https://developers.cloudflare.com/r2/buckets/bucket-locks/, re-read 2026-12-21): a token that can edit bucket configuration can remove a lock rule. Since flisk-sh/secrets#5 a second anchor in the second account covers a compromised primary-account admin (ADR-0011, "Second anchor"). R2 has no write-only token (https://developers.cloudflare.com/r2/api/tokens/).
 - **0014 rate limiting:** WAF rate limiting is not IP-only, which weakens the reason for the Worker layer. The binding is per-location and approximate, so exact lockout counters need a Durable Object (also 0007, 0010).
 - **0010 HTTPS:** "refuse, don't redirect" may not be achievable with Always Use HTTPS.
 - **0013:** SQLite-backed DOs have 30-day PITR. R2 has bucket locks but no object versioning.
@@ -62,7 +63,7 @@ The original ~170 `[VERIFY]` markers were checked on 2026-12-05 in two passes: f
 - Resolved (flisk-sh/secrets#4): the KEK is no longer in Secrets Store (ADR-0005), so its versioning and beta status no longer matter for it
 - Ed25519 import path in Workers (0008), AES-KW support (0004)
 - WebAuthn PRF support matrix (0006, 0015)
-- Whether R2 lock rules can be bypassed by admins (0011, 0013)
+- Resolved (flisk-sh/secrets#5): R2 lock rules can be removed by admins, so ADR-0011 adds a second anchor in a second account (0011, 0013)
 - Pricing and plan limits across all products
 
 Re-run the check with developers.cloudflare.com allowed on the network.
