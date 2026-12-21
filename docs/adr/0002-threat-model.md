@@ -92,7 +92,7 @@ We adopt this model as the baseline for ADR-0003 onward. The controls it implies
 
 1. Per-secret envelope encryption with authenticated data bound to the secret ID.
 2. KEK access limited to one decrypt code path, with no admin route that returns a KEK or plaintext.
-3. Tokens with short expiry (duration to be set in a later ADR), scope, and key ID for revocation.
+3. Tokens with short expiry (15-minute access tokens: ADR-0007 for humans, ADR-0008 for machines), scope, and key ID for revocation.
 4. A redaction path with tests that catch plaintext in logs and errors.
 5. Strict CSP and cookie flags on the web UI, with no inline script.
 6. Pinned dependencies and actions, and review of install scripts.
@@ -119,7 +119,7 @@ We recommend this model over a full zero-knowledge design for v1, because a zero
 
 ## References
 
-- ADR-0001 and other records in `docs/adr/` (numbered for context, content not reviewed here)
+- ADR-0001 (purpose and scope) and ADR-0003 to ADR-0020 in `docs/adr/`, which choose the mechanisms for most of the controls above
 - MADR template, for section structure
 - OWASP Application Security Verification Standard, for control wording
 - Microsoft STRIDE, for the attacker categories used above
