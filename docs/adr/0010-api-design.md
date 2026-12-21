@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Proposed, blocked by flisk-sh/secrets#8, flisk-sh/secrets#9, flisk-sh/secrets#10, flisk-sh/secrets#12, flisk-sh/secrets#17
 
 Date: 2026-12-21
 

@@ -1,6 +1,6 @@
 # ADR-0019: Licensing and open-source governance
 
-- Status: Proposed
+- Status: Proposed, blocked by flisk-sh/secrets#20
 - Date: 2026-12-21
 
 ## Context

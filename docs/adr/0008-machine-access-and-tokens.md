@@ -1,6 +1,6 @@
 # ADR-0008: Machine access via scoped, short-lived tokens
 
-Status: Proposed
+Status: Proposed, blocked by flisk-sh/secrets#7
 Date: 2026-12-21
 
 ## Context

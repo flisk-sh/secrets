@@ -1,6 +1,6 @@
 # ADR-0018: Personal Data We Hold, Residency and Jurisdiction, Retention, Deletion, and What We Will Not Claim
 
-- Status: Proposed
+- Status: Proposed, blocked by flisk-sh/secrets#4, flisk-sh/secrets#16
 - Date: 2026-12-21
 
 ## Context

@@ -12,7 +12,7 @@ Goals: simple to understand and run, secure by default, cheap, usable by humans 
 
 ## Status of the vault: design only, nothing is built
 
-The vault itself is 20 proposed Architecture Decision Records and no code. Every ADR has status Proposed (2026-12). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price is marked `[VERIFY]` and must be checked before building. No certification or compliance is claimed, and there are no customers. Known contradictions between the ADRs are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
+The vault itself is 20 Architecture Decision Records and no code. ADR-0003 is Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
 
 ## ADRs
 
@@ -20,7 +20,7 @@ The vault itself is 20 proposed Architecture Decision Records and no code. Every
 |---|-------|--------|----------------------|
 | [0001](docs/adr/0001-purpose-scope-and-non-goals.md) | Purpose, scope and non-goals | Proposed | A focused store for versioned, shareable, rotatable, audited secrets; not a general password manager or provider-side rotator. |
 | [0002](docs/adr/0002-threat-model.md) | Threat model | Proposed | Adopt a server-side-trust model with an explicit "not protected" list; no full zero-knowledge in v1. |
-| [0003](docs/adr/0003-storage-engine.md) | Storage engine | Proposed | One SQLite-backed Durable Object per tenant holds ciphertext and metadata; R2 for encrypted snapshots; KV never for secrets. |
+| [0003](docs/adr/0003-storage-engine.md) | Storage engine | Accepted | One SQLite-backed Durable Object per tenant holds ciphertext and metadata; R2 for encrypted snapshots; KV never for secrets. |
 | [0004](docs/adr/0004-envelope-encryption.md) | Envelope encryption | Proposed | Per-version DEK wrapped by a KEK using AES-256-GCM via WebCrypto, with AAD binding and KEK rotation by re-wrap. |
 | [0005](docs/adr/0005-kek-custody-and-rotation.md) | KEK custody, rotation, break-glass | Proposed | KEK in Secrets Store with `kid`, yearly rotation, 2-of-3 offline break-glass; external KMS as upgrade path. |
 | [0006](docs/adr/0006-client-side-encryption-and-passkey-prf.md) | Client-side encryption and passkey PRF | Proposed | Optional opt-in zero-knowledge vaults with passphrase recovery first, passkey PRF in phase 2. |

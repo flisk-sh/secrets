@@ -1,6 +1,6 @@
 # ADR-0015: CLI and SDK, Local Env-Var Injection, and Browser Integration
 
-- Status: Proposed
+- Status: Proposed, blocked by flisk-sh/secrets#13
 - Date: 2026-12-21
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0005: Where the KEK Lives, How It Rotates, and Break-Glass
 
-- Status: Proposed
+- Status: Proposed, blocked by flisk-sh/secrets#4, flisk-sh/secrets#16
 - Date: 2026-12-21
 
 ## Context

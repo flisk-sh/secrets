@@ -1,6 +1,6 @@
 # ADR-0002: Threat model for secrets
 
-Status: Proposed
+Status: Proposed, blocked by flisk-sh/secrets#5
 Date: 2026-12-21
 
 ## Context
