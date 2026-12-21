@@ -12,7 +12,15 @@ Goals: simple to understand and run, secure by default, cheap, usable by humans 
 
 ## Status of the vault: design only, nothing is built
 
-The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002, 0003, 0004, 0008, 0013, 0014 and 0015 are Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
+The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002, 0003, 0004, 0005, 0008, 0013, 0014, 0015 and 0018 are Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
+
+## Privacy and residency (design, not built)
+
+This is the only residency statement. It is the same as in [ADR-0018](docs/adr/0018-privacy-data-residency-and-compliance.md), point 2, and nothing here promises more. It is a design statement, not a commitment: its legal review is flisk-sh/secrets#108.
+
+> Stored data (secret ciphertext, metadata, audit entries, backups) is kept in the `eu` jurisdiction for deployments configured that way, using Cloudflare Durable Object and R2 jurisdiction restrictions, set when each resource is created; Durable Object IDs are still logged outside it for billing and debugging. Requests are handled at Cloudflare's edge and are not pinned to a region. The key that wraps data keys (the KEK) is a Workers secret, for which Cloudflare documents no location or jurisdiction, so KEK access is not covered by this promise. Workers Logs follow the account's Customer Metadata Boundary if one is configured.
+
+Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services
 
 ## ADRs
 
@@ -22,7 +30,7 @@ The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002
 | [0002](docs/adr/0002-threat-model.md) | Threat model | Accepted | Adopt a server-side-trust model with an explicit "not protected" list; no full zero-knowledge in v1. |
 | [0003](docs/adr/0003-storage-engine.md) | Storage engine | Accepted | One SQLite-backed Durable Object per tenant holds ciphertext and metadata; R2 for encrypted snapshots; KV never for secrets. |
 | [0004](docs/adr/0004-envelope-encryption.md) | Envelope encryption | Accepted | Per-version DEK wrapped by a KEK using AES-256-GCM via WebCrypto, with AAD binding and KEK rotation by re-wrap. |
-| [0005](docs/adr/0005-kek-custody-and-rotation.md) | KEK custody, rotation, break-glass | Proposed | KEK in Secrets Store with `kid`, yearly rotation, 2-of-3 offline break-glass; external KMS as upgrade path. |
+| [0005](docs/adr/0005-kek-custody-and-rotation.md) | KEK custody, rotation, break-glass | Accepted | Each KEK is a Workers secret named after its `kid`, never overwritten; yearly rotation, 2-of-3 offline break-glass; external KMS as upgrade path. |
 | [0006](docs/adr/0006-client-side-encryption-and-passkey-prf.md) | Client-side encryption and passkey PRF | Proposed | Optional opt-in zero-knowledge vaults with passphrase recovery first, passkey PRF in phase 2. |
 | [0007](docs/adr/0007-human-authentication.md) | Human authentication | Proposed | Passkeys, GitHub via Flisk Account, TOTP fallback, no email reset, step-up for reveal and delete. |
 | [0008](docs/adr/0008-machine-access-and-tokens.md) | Machine access and tokens | Accepted | Machine principals exchange a one-shot bootstrap credential for 15-minute Ed25519 scoped tokens with DO-backed revocation. |
@@ -35,7 +43,7 @@ The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002
 | [0015](docs/adr/0015-cli-sdk-and-browser-integration.md) | CLI, SDK, browser integration | Accepted | `secrets run` env injection, redacting SDK types, per-origin short-lived tokens for the Flisk browser. |
 | [0016](docs/adr/0016-observability-without-leaking-secrets.md) | Observability without leaking secrets | Proposed | Allowlist-only typed logging, no bodies or headers, canary tests in CI, low-cardinality metrics. |
 | [0017](docs/adr/0017-deployment-and-iac.md) | Deployment and IaC | Proposed | Wrangler-declared local/staging/production, bootstrap command for KEK, forward-only migrations, staged rollout. |
-| [0018](docs/adr/0018-privacy-data-residency-and-compliance.md) | Privacy, residency, compliance | Proposed | Minimal personal data, declared region, deletion by destroying DEKs, and an explicit list of claims we will not make. |
+| [0018](docs/adr/0018-privacy-data-residency-and-compliance.md) | Privacy, residency, compliance | Accepted | Minimal personal data, declared region, deletion by destroying DEKs, and an explicit list of claims we will not make. |
 | [0019](docs/adr/0019-licensing-and-open-source-governance.md) | Licensing and governance | Proposed | Apache-2.0, DCO, two-approver crypto/auth changes, licence allowlist, SBOM and a security policy. |
 | [0020](docs/adr/0020-connector-and-relation-to-the-connectors-vault.md) | Connector and relation to the connectors vault | Proposed | Separate systems; a metadata and approved-write connector; no reveal through the gateway |
 | [0021](docs/adr/0021-cloudflare-token-rotator.md) | Cloudflare token rotator | Proposed | A script and a daily workflow, separate from the vault, that replaces Cloudflare deploy tokens. |

@@ -1,6 +1,6 @@
 # ADR-0005: Where the KEK Lives, How It Rotates, and Break-Glass
 
-- Status: Proposed, blocked by flisk-sh/secrets#16
+- Status: Accepted
 - Date: 2026-12-21
 
 ## Context
@@ -69,6 +69,8 @@ Each user's KEK is derived from a key the user holds, such as a passkey (see the
 ## Decision Outcome
 
 Decided: Option A with immutable per-`kid` names, Option C as the documented upgrade path / odykyi / 2026-12-21 (flisk-sh/secrets#4).
+
+Residency: KEK access is outside the residency promise of ADR-0018, because Workers secrets document no location or jurisdiction (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21). Decided: data-only residency, KEK exception stated / odykyi / 2026-12-21 (flisk-sh/secrets#16). Only Option C could bring the KEK under that promise.
 
 Use **Option A: each KEK is a Workers secret named after its `kid`, and a name is only ever added, never overwritten**. Keep **Option C as the documented upgrade path** if an external KMS is later needed for compliance or for stronger separation. An external KMS is not needed for the first public release; it is added only on a stated need. There is no split custody of the live KEK in v1 (Option D is not chosen). The break-glass shares below split only an offline recovery copy, and the running service never needs one.
 
