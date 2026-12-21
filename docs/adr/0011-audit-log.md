@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, blocked by flisk-sh/secrets#15, flisk-sh/secrets#17
+Proposed, blocked by flisk-sh/secrets#15
 
 Date: 2026-12-21
 
@@ -130,6 +130,7 @@ Risks:
 ## Retention
 
 - Full entries stay hot in tenant Durable Object storage for 400 days [UNVERIFIED: audit volume not estimated, so fit under the cap is unchecked]. The cap is 10 GB per SQLite-backed object on Workers Paid, shared with the vault's secrets (https://developers.cloudflare.com/durable-objects/platform/limits/).
+- Tenant Durable Object storage is the only live store of audit entries; the R2 archive below and the backups of ADR-0013 are the only copies. Workers Logs (7 days at most) and Logpush never hold them (ADR-0016 point 7, flisk-sh/secrets#17, 2026-12-21).
 - Older segments are archived to R2 as compressed files, with the chain intact, until the owner-configured retention ends.
 - Owners may choose shorter retention, but not below 90 days for reveal and rotation events.
 - Deleting a vault removes live entries but writes a final tombstone checkpoint, which is kept for the archive period.
