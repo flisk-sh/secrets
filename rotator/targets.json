@@ -299,6 +299,15 @@
       ]
     },
     {
+      "id": "voto-worker-usage",
+      "enabled": true,
+      "repo": "flisk-sh/voto",
+      "secret": "CLOUDFLARE_ANALYTICS_TOKEN",
+      "permissions": [
+        "Account Analytics Read"
+      ]
+    },
+    {
       "id": "gel-site",
       "enabled": true,
       "repo": "flisk-sh/gel",
