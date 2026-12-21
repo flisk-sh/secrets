@@ -1,7 +1,7 @@
 # ADR-0005: Where the KEK Lives, How It Rotates, and Break-Glass
 
 - Status: Proposed
-- Date: 2026-12-20
+- Date: 2026-12-21
 
 ## Context
 
@@ -50,7 +50,7 @@ The Worker calls an external KMS (for example AWS KMS, GCP Cloud KMS, or HashiCo
 - Bad, because it adds a second vendor, a second bill, and an outbound call on every unwrap, which hurts latency and cost at small scale.
 - Bad, because a KMS outage becomes a vault outage, and the Worker needs credentials for the KMS, which is a new secret to protect.
 
-### Option D: Split custody between two parties
+### Option D: Split custody of the live KEK between two parties
 
 The KEK is split in two. One share is held by Cloudflare (for example in Secrets Store), and the other by the operator, for example in a password manager. Each request needs both, or the Worker needs one share plus a stored operator-provided value.
 
@@ -68,7 +68,7 @@ Each user's KEK is derived from a key the user holds, such as a passkey (see the
 
 ## Decision Outcome
 
-Use **Option B for the active KEK, with a Workers secret (Option A) as the development fallback only**, and keep **Option C as the documented upgrade path** if an external KMS is later needed for compliance or for stronger separation. Do not implement split custody (Option D) in v1.
+Use **Option B for the active KEK, with a Workers secret (Option A) as the development fallback only**, and keep **Option C as the documented upgrade path** if an external KMS is later needed for compliance or for stronger separation. There is no split custody of the live KEK in v1 (Option D is not chosen). The break-glass shares below split only an offline recovery copy, and the running service never needs one.
 
 Concretely:
 
@@ -77,7 +77,7 @@ Concretely:
 3. Rotation adds a new KEK, marks it active for new wraps, and keeps old KEKs decrypt-only until re-wrapping finishes.
 4. Re-wrapping decrypts each DEK with the old KEK and wraps it with the new one. Secret ciphertext is untouched, because only the small wrapped-DEK value changes. The job is resumable, idempotent, and runs in batches, with progress stored in each tenant Durable Object.
 5. DEK rotation (new key for a secret value) is separate, rarer, and triggered by a user action or by a secret update.
-6. Break-glass uses an offline recovery copy of the KEK, held in two places the operator controls, described below.
+6. Break-glass uses an offline recovery copy of the KEK, split into three shares the operator controls, described below. It exists only to recover the KEK in a disaster.
 
 Why this option: it keeps the common path to one vendor and one deploy, it makes KEK rotation cheap because re-wrapping touches only key material, and it leaves a clear route to an external KMS without changing the data format, since the `kid` already names which wrapper to use.
 
@@ -90,11 +90,13 @@ Why this option: it keeps the common path to one vendor and one deploy, it makes
 
 ### Break-glass
 
-Break-glass is for recovering the KEK when the Cloudflare account is lost, locked, or unusable. It is not a way around access control for normal operations.
+Break-glass exists only to recover the KEK in a disaster: the Cloudflare account is lost, locked, or unusable, or a KEK version is lost from its holder. It is never used for routine access, and it is not a way around access control.
 
 - At setup, the operator splits an offline copy of the KEK into 3 shares with a 2-of-3 threshold (Shamir or an equivalent scheme; the implementation choice is an open question). Shares are stored in three separate places, for example two personal password managers and one printed copy in a safe.
 - Recovery requires two shares. The procedure is written down, tested once a year on a throwaway KEK, and its test result is recorded.
 - Any break-glass use creates an alert to the owner and a permanent audit entry. The restored KEK is rotated as soon as access is back.
+- The shares are not split custody of the live KEK. The running Worker never needs a share, and no request depends on one.
+- Zero-knowledge vaults (ADR-0006) are outside any operator recovery. The service KEK does not open them, so break-glass cannot recover them. Only the user's own passkey or passphrase can.
 
 ## Consequences
 

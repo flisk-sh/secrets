@@ -59,14 +59,15 @@ Concretely:
 3. **Restore drills.** Cloudflare documents no import of an exported `.sqlite` file into a Durable Object, so restore is our own code: a new tenant object reads the decrypted file and writes its rows, then runs any schema steps the file lacks (ADR-0017). Once a quarter, restore the latest export into a scratch environment, verify row counts and a sample of decryptions against a test KEK (standard vaults only; ZK rows are checked by count and checksum, ADR-0006), and record the result, including elapsed time. The drill decrypts in memory and records only counts, pass/fail, checksums, and timings. It never writes plaintext to logs, reports, or the audit entry. A failed drill blocks the next scheduled rotation until it is resolved.
 4. **Encrypted export for users.** A user can download an export bundle: a versioned file with secret metadata and values, each value re-encrypted under a bundle key. The bundle key is wrapped with a recovery passphrase or a recovery key the user chooses, so the operator cannot read the bundle. Import reverses the process into the caller's own vault, re-wrapping under the current KEK. The export format is documented and open, and it is versioned from day one. A zero-knowledge vault (ADR-0006) is exported by the client only: the client fetches ciphertext, decrypts it locally and builds the same bundle. Import into a ZK vault is also done by the client, which encrypts under the vault key. The server never re-encrypts a ZK value (C4).
 5. **Point-in-time recovery** is Durable Object point-in-time recovery for the short window, plus the most recent daily export for anything older. Restoring to an arbitrary time inside the export window means replaying audit segments on top of a restored export, which is out of scope for v1.
-6. **Access to backups** is limited to the same break-glass admin path as KEK recovery, and every restore writes an audit entry.
+6. **Access to backups** is limited to a restricted, audited admin path for restores and drills. It is separate from KEK break-glass (ADR-0005), which is used only to recover the KEK in a disaster. Every restore writes an audit entry.
 
 ### What happens if the KEK is lost
 
 If a KEK version is lost from Secrets Store and no break-glass copy can be assembled, every DEK wrapped under it is unrecoverable, and so is every secret value those DEKs protect. This is the one failure we cannot repair from backups. The design makes it bounded and visible:
 
 - Rows record their `kid`, so the loss is detectable: a daily check reports any row whose `kid` is not loadable.
-- Break-glass (ADR-0005) is the primary recovery. Backups alone do not help, because the exports are ciphertext under the same KEK.
+- Break-glass (ADR-0005) is the primary recovery. It is used only in such a disaster, never for routine access. Backups alone do not help, because the exports are ciphertext under the same KEK.
+- Zero-knowledge vaults (ADR-0006) are outside any operator recovery. Backups restore only their ciphertext, and break-glass recovers only the service KEK, which does not open them. Only the user's own passkey or passphrase can.
 - Users who created encrypted exports under their own recovery passphrase can still import into a new service instance. This is the only route that does not depend on the operator's KEK, and it is a reason to keep the export feature.
 - The owner is told in writing that KEK loss means data loss for the affected versions, and this is restated in the user-facing security notes.
 
