@@ -44,7 +44,7 @@ The client derives the KEK from a passphrase with a memory-hard KDF. Argon2id is
 
 ### Option D: Hybrid: passkey PRF primary, passphrase as recovery
 
-Enroll a PRF-derived key for daily use and a passphrase-derived key as a break-glass path. Both wrap the same vault data key (DEK).
+Enroll a PRF-derived key for daily use and a passphrase-derived key as the user's own recovery path. Both wrap the same vault data key (DEK).
 
 - Pros: daily unlock is convenient and phishing-resistant; a recovery path exists that does not depend on one authenticator.
 - Cons: two unlock paths to build, test and explain. The passphrase path still carries the offline-guessing risk. Every secret has to be wrapped twice, or a per-vault DEK has to be used, which adds rewrap logic.
@@ -66,7 +66,7 @@ Details:
 - **Algorithm.** AES-256-GCM through WebCrypto, as in ADR-0004. Random 96-bit IVs.
 - **AAD.** Vault id, secret id, version, and a ZK format label. The server cannot verify plaintext, so AAD is the only binding it can enforce on ciphertext movement.
 - **Server role.** Stores ciphertext, wrapped DEKs and KDF or PRF parameters. Routes requests, enforces scopes on metadata, and issues machine tokens. Machine tokens in ZK mode can only fetch ciphertext. No machine gets plaintext from a ZK vault in v1.
-- **Recovery.** The passphrase path. If the user has neither a working passkey nor the passphrase, the vault is lost. The product says this at enrollment.
+- **Recovery.** The passphrase path. If the user has neither a working passkey nor the passphrase, the vault is lost. The operator has no recovery path: break-glass (ADR-0005) recovers only the service KEK, which does not open a ZK vault, and backups hold only its ciphertext (ADR-0013). The product says this at enrollment.
 - **Opt-in.** A vault is created in standard or ZK mode and cannot be silently converted without a full client-side re-encryption pass.
 
 **Features in ZK vaults (C4 in `CONFLICTS-AND-OPEN-QUESTIONS.md`).** The server cannot decrypt a ZK vault, so each feature either works without plaintext on the server or is not offered:

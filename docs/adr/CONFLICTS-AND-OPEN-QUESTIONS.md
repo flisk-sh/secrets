@@ -22,6 +22,7 @@ Decided: recommended v1: ZK vaults are single-owner, no machine plaintext, expor
 
 **C5. KEK custody vs recovery (ADR-0005, 0006, 0013, 0018).** ADR-0005 uses a 2-of-3 split offline KEK copy for break-glass while rejecting split custody (Option D); ADR-0013 says KEK loss is unrecoverable from backups; ADR-0018 says the operator cannot read secrets without a separately held KEK, while break-glass gives a recovery path; ZK loss is final (ADR-0006).
 Resolution: clarify that break-glass shares exist only to recover the KEK in a disaster, not for routine access, and that ZK vaults are outside any recovery. Reword ADR-0005 to "no split custody of the live KEK".
+Decided: recommended resolution; break-glass shares only recover the KEK in a disaster, ZK vaults are outside any operator recovery, no split custody of the live KEK / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C6. Step-up scope (ADR-0007, 0009, 0010).** ADR-0007: step-up for reveal and delete everywhere. ADR-0009: step-up only for reveal and write on protected environments. ADR-0010: step-up for reveal "if available".
 Resolution: ADR-0007 is the floor (reveal and delete always); ADR-0009 adds write on protected environments. Update 0009 and 0010 wording.

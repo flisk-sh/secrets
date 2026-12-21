@@ -1,7 +1,7 @@
 # ADR-0002: Threat model for secrets
 
 Status: Proposed
-Date: 2026-12-20
+Date: 2026-12-21
 
 ## Context
 
@@ -76,7 +76,7 @@ This ADR defines what we are defending, from whom, across which boundaries, and 
 - **An attacker who controls the KEK and the database together.** Envelope encryption protects against a database copy, not against both.
 - **Traffic analysis and metadata inference.** Request timing, size, and access patterns leak some information.
 - **Large-scale denial of service** beyond what the platform provides.
-- **Lost master key with no recovery path.** This is by design for now. Losing the KEK means losing the data.
+- **Lost KEK with no break-glass copy.** Break-glass (ADR-0005) can recover the KEK in a disaster. If the KEK is lost and fewer than two of the three shares can be found, the data is lost. Zero-knowledge vaults have no operator recovery at all (ADR-0006).
 - **Quantum adversaries** and post-quantum migration. Out of scope for this version.
 - **Compliance certifications.** We do not claim SOC 2, ISO 27001, or any other certification.
 
