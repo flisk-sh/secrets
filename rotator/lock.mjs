@@ -59,6 +59,9 @@ async function people(runGh, repo) {
   return { writers: logins((c) => c.permissions?.push), admins: logins((c) => c.permissions?.admin) };
 }
 
+/** Orders strings by UTF-16 code unit, the order a bare sort() gives, spelled out so the intent is explicit. */
+const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
  * True when the environment runs on the default branch and nothing else. `also` are branch patterns the ruleset of this
  * file already limits to maintainers (see EXTRA_BRANCH), so they add nobody. Anyone can read this on a public repository.
@@ -68,8 +71,8 @@ export async function onlyDefaultBranch(runGh, repo, environment, branch, also =
   const path = `repos/${repo}/environments/${encodeURIComponent(environment)}`;
   if (!(await maybe(path))?.deployment_branch_policy?.custom_branch_policies) return false;
   const policies = (await maybe(`${path}/deployment-branch-policies`))?.branch_policies ?? [];
-  const wanted = [branch, ...also].sort();
-  return policies.length === wanted.length && policies.every((p) => (p.type ?? "branch") === "branch") && policies.map((p) => p.name).sort().every((name, i) => name === wanted[i]);
+  const wanted = [branch, ...also].sort(byName);
+  return policies.length === wanted.length && policies.every((p) => (p.type ?? "branch") === "branch") && policies.map((p) => p.name).sort(byName).every((name, i) => name === wanted[i]);
 }
 
 /** A pattern the ruleset limits to maintainers: one of PREFIXES, a slash, then one name level (an environment's `*` skips `/`). */
