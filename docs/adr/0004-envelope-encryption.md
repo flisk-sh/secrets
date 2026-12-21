@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, blocked by flisk-sh/secrets#4
+Accepted
 
 - Date: 2026-12-21
 
@@ -51,7 +51,7 @@ Each secret version gets a fresh random 256-bit DEK. The DEK encrypts the value.
 
 Choose Option B. Details:
 
-- **KEK.** A 256-bit AES key stored as a Cloudflare Secrets Store secret bound to the Worker (https://developers.cloudflare.com/secrets-store/integrations/workers/). It is never written to Durable Object storage, D1, KV, R2 or logs. It is read with an asynchronous `await env.<BINDING>.get()` call (https://developers.cloudflare.com/secrets-store/integrations/workers/) and cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kid`.
+- **KEK.** A 256-bit AES key stored as a Workers secret named `KEK_<kid>` and bound to the Worker (ADR-0005; https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21). It is never written to Durable Object storage, D1, KV, R2 or logs. It is read from `env` and imported once with Web Crypto, then cached in module scope for the lifetime of the isolate; isolates are not guaranteed to be long-lived and may be evicted at any time, so the cache must be treated as disposable (https://developers.cloudflare.com/workers/reference/how-workers-works/). It carries a `kid`.
 - **DEK.** A 256-bit key from `crypto.getRandomValues`, generated per secret version and used for that version only. It exists in plaintext only in request memory.
 - **Algorithm.** AES-256-GCM through `crypto.subtle` (WebCrypto), with the default 128-bit authentication tag. The same primitive wraps the DEK, so the audit surface stays small.
 - **Nonces.** A fresh random 96-bit IV for every encryption, from `crypto.getRandomValues`. Two IVs per version: one for the DEK wrap, one for the value. NIST SP 800-38D limits random-IV use to about 2^32 invocations per key. Every DEK wrap is a KEK invocation, so the service tracks a KEK usage counter and forces a KEK rotation well before that bound. Setting the threshold is an open question below.
@@ -65,7 +65,7 @@ Choose Option B. Details:
 
 ### Good
 
-- Storage-layer leaks yield ciphertext that needs the KEK, which lives in the secret store.
+- Storage-layer leaks yield ciphertext that needs the KEK, which lives in a Workers secret (ADR-0005).
 - KEK rotation cost scales with the number of secret versions in small rows, not with payload size.
 - Swap and splice attacks between secrets or versions fail authentication.
 - Uses only WebCrypto primitives that Workers provides (AES-GCM, HMAC; https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
@@ -79,7 +79,7 @@ Choose Option B. Details:
 ### Risks
 
 - Nonce reuse under one KEK would be catastrophic. Mitigation: random IVs from `crypto.getRandomValues`, a usage counter, and a test that asserts IV uniqueness per encryption call.
-- A stale isolate might keep using a retired KEK. Mitigation: a KEK id lookup on each load and a bounded cache lifetime [UNVERIFIED: the docs say editing a secret replaces the value "in all services using the secret" (https://developers.cloudflare.com/secrets-store/manage-secrets/how-to/) but give no propagation time, and do not say how long a running isolate keeps a previously fetched value].
+- A stale isolate might keep using a retired KEK. Mitigation: a KEK id lookup on each load and a bounded cache lifetime. A Workers secret changes only with a new Worker version (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21), and a `KEK_*` name is never overwritten (ADR-0005), so an isolate never holds a stale value under a live `kid`.
 - Durable Object row limits may affect the record format (DO SQLite: 8 MB max string/BLOB/row; https://developers.cloudflare.com/durable-objects/platform/limits/).
 
 ## Open Questions
