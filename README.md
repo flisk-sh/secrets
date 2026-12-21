@@ -44,6 +44,7 @@ The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002
 | [0024](docs/adr/0024-github-app-for-gel-writes.md) | GitHub App for GEL writes | Proposed | GEL writes with the GitHub App `flisk-gel`, and the rotator with `flisk-rotator`, instead of personal tokens; both are checked daily. |
 | [0025](docs/adr/0025-mcp-probe-keys.md) | MCP probe keys | Proposed | One key per keyed MCP server, set in its Worker and copied to GEL as one map; made when missing, never rotated on a schedule. |
 | [0026](docs/adr/0026-discover-what-repositories-need.md) | Discover what repositories need | Proposed | Every run reads the public repos and onboards those whose writers can all push to flisk-sh/gel; no pull request per repository. |
+| [0032](docs/adr/0032-discover-private-repositories.md) | Discover private repositories | Proposed | Discovery also reads private repos and masks their names in the public logs; the rotator App needs Contents: read. |
 
 ## License
 

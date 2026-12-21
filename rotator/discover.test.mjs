@@ -119,6 +119,28 @@ test("discovery onboards trusted repositories and nothing else", async () => {
   assert.doesNotMatch(said, /o\/fork|o\/old/);
 });
 
+test("a private repository is onboarded too, and its name is masked before any line can name it", async () => {
+  const files = {
+    "o/hush": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "hush-worker"` },
+    "o/quiet": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "quiet"` },
+    "o/open": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "open"` },
+  };
+  const repos = [repo("hush", { private: true }), repo("quiet", { private: true }), repo("open"), repo("gone", { private: true, archived: true })];
+  const { runGh, calls } = org({ repos, files, writers: { "o/quiet": ["admin", "outsider"] } });
+  const events = [];
+  const added = await discover({ config: baseConfig(), runGh, zoneNames: ZONES, log: (l) => events.push(["log", l]), mask: (v) => events.push(["mask", v]), home: "o/secrets" });
+
+  assert.ok(calls.some((c) => c.endsWith("orgs/o/repos?type=all&per_page=100&page=1")), "private repositories are listed");
+  assert.deepEqual(added.targets.map((t) => [t.id, t.repo]), [["hush", "o/hush"], ["open", "o/open"]], "trusted, private or not");
+  const masked = events.filter(([kind]) => kind === "mask").map(([, v]) => v);
+  assert.deepEqual(masked, ["o/hush", "hush", "o/quiet", "quiet"], "not the public one, not the archived one");
+  const firstLog = events.findIndex(([kind]) => kind === "log");
+  assert.ok(events.slice(firstLog).every(([kind]) => kind === "log"), "every mask is set before the first line is logged");
+  const said = events.filter(([kind]) => kind === "log").map(([, l]) => l).join("\n");
+  assert.match(said, /o\/quiet skipped: 1 people can push to it/, "the line is written, and Actions shows *** for the name");
+  assert.match(said, /1 public and 2 private repositories read/);
+});
+
 test("a repository GitHub will not show is skipped, not fatal", async () => {
   const { runGh: inner } = org({ repos: [repo("blocked"), repo("fixer")], files: { "o/fixer": { ".github/workflows/x.yml": "${{ secrets.APP_ID }}" } } });
   const runGh = async (args) => {

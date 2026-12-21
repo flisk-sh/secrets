@@ -1,7 +1,8 @@
 // Finds, every run, which repositories of the organization need what this repository hands out, so nobody has to add
-// them to targets.json by hand (ADR-0026). It reads only public repositories, and it onboards a repository only when
+// them to targets.json by hand (ADR-0026). It reads public and private repositories (ADR-0032), and it onboards a repository only when
 // everyone who can push to it can already push to `trust_writers_of`: a member who creates a repository cannot use it to
 // get a deploy token or GEL's key. What it finds is added to the run in memory; targets.json is never rewritten.
+// This repository and its run logs are public, so a private repository's name is masked before anything is logged.
 //
 //   Deploy token        a workflow reads secrets.<cloudflare_secret> and the repository has a Wrangler config at its root,
 //                       or in the `directory:` its deploy workflow passes to deploy-worker.yml
@@ -133,7 +134,12 @@ export function configDirs(workflows) {
   return [...dirs];
 }
 
-export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh/secrets", locked = (process.env.LOCKED_REPOS ?? "").split(",") }) {
+/** Hides `value` in the rest of this job's log, as *** (a GitHub Actions workflow command, which is itself not shown). */
+export const actionsMask = (value) => {
+  if (process.env.GITHUB_ACTIONS === "true") console.log(`::add-mask::${value}`);
+};
+
+export async function discover({ config, runGh, zoneNames, log, mask = actionsMask, home = "flisk-sh/secrets", locked = (process.env.LOCKED_REPOS ?? "").split(",") }) {
   // Repositories lock.mjs proved locked this run (ADR-0031): others may write there, but cannot reach an environment.
   const lockedRepos = new Set(locked.map((r) => r.toLowerCase()));
   const d = config.discover;
@@ -168,7 +174,11 @@ export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh
     return others.length === 0;
   };
 
-  const repos = (await all(`orgs/${d.org}/repos?type=public`)).filter((r) => !r.archived && !r.private && !r.fork && r.full_name !== home).map((r) => r.full_name);
+  const listed = (await all(`orgs/${d.org}/repos?type=all`)).filter((r) => !r.archived && !r.fork && r.full_name !== home);
+  // Before any line below can name one: the full name, and the name alone, which is also the id of its targets.
+  const hidden = listed.filter((r) => r.private);
+  for (const r of hidden) for (const value of new Set([r.full_name, r.full_name.split("/")[1]])) mask(value);
+  const repos = listed.map((r) => r.full_name);
   const scanned = await pool(repos, 8, async (repo) => {
     try {
       const listing = await json(`repos/${repo}/contents/.github/workflows`).catch((error) => {
@@ -251,6 +261,6 @@ export async function discover({ config, runGh, zoneNames, log, home = "flisk-sh
     }
   }
 
-  log(`discover: ${repos.length} public repositories read; added ${added.targets.length} deploy targets, ${added.copyTo.length} copies of ${d.github_app}, ${added.servers.length} probe servers`);
+  log(`discover: ${repos.length - hidden.length} public and ${hidden.length} private repositories read; added ${added.targets.length} deploy targets, ${added.copyTo.length} copies of ${d.github_app}, ${added.servers.length} probe servers`);
   return added;
 }

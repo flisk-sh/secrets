@@ -178,7 +178,7 @@ test("targets.json declares gel-app as ADR-0024 says, and bad entries are refuse
   assert.deepEqual(JSON.parse(script.match(/make_app flisk-rotator [\s\S]*?'(\{.*?\})'/)[1]), rotatorEntry.permissions);
   assert.equal(gel.must_reach, "org:flisk-sh");
   const rotatorApp = real.githubApps.find((a) => a.id === "rotator-app");
-  assert.deepEqual(rotatorApp.permissions, { secrets: "write", environments: "write", metadata: "read" });
+  assert.deepEqual(rotatorApp.permissions, { contents: "read", secrets: "write", environments: "write", metadata: "read" });
   assert.deepEqual(rotatorApp.copy_to, [], "the rotator's key stays in this repository");
   assert.ok(!Object.keys(gel.permissions).includes("secrets"), "GEL's App cannot write secrets");
   const bad = (over) => () => validateConfig({ ...real, githubApps: [{ ...gel, ...over }] });

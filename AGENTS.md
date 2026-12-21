@@ -4,7 +4,7 @@ This repository gives flisk-sh repositories their Cloudflare deploy tokens and r
 
 ## Nothing to ask for: the rotator finds what your repository needs
 
-Do not ask a person for a token or a key, do not paste one anywhere, and usually do not open a pull request here either. Every three hours the rotator reads the public repositories of flisk-sh ([ADR-0026](docs/adr/0026-discover-what-repositories-need.md)):
+Do not ask a person for a token or a key, do not paste one anywhere, and usually do not open a pull request here either. Every three hours the rotator reads the repositories of flisk-sh, public and private ([ADR-0026](docs/adr/0026-discover-what-repositories-need.md), [ADR-0032](docs/adr/0032-discover-private-repositories.md)):
 
 | Your repository has | It gets |
 | --- | --- |
@@ -16,7 +16,7 @@ It arrives within three hours. The rotator then starts your deploy and waits for
 
 It does this only when all of these hold. If one does not, use the pull request below.
 
-- The repository is public, not a fork, and not archived.
+- The repository is not a fork and not archived. A private one works too, and its name is masked in the public run logs; never add a private one to `targets.json`.
 - Everyone who can push to it can also push to flisk-sh/gel. A member who creates a repository cannot get secrets with it.
 - For the deploy token: the repository has no `CLOUDFLARE_API_TOKEN` made by hand. Delete that one to hand it over.
 - The Wrangler config shows everything the deploy needs. A deploy that also does other things needs a target with more permissions.
