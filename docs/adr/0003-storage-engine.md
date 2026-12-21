@@ -1,7 +1,7 @@
 # ADR-0003: Where ciphertext and metadata live (Durable Objects vs D1 vs KV vs R2)
 
-- Status: Proposed
-- Date: 2026-12-20
+- Status: Accepted
+- Date: 2026-12-21
 
 ## Context
 

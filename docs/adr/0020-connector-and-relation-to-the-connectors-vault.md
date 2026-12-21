@@ -1,7 +1,7 @@
 # ADR-0020: A connector for secrets, and how it relates to the connectors vault
 
-Status: Proposed
-Date: 2026-12
+Status: Proposed, blocked by flisk-sh/secrets#21
+Date: 2026-12-21
 
 ## Context
 

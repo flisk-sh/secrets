@@ -1,7 +1,7 @@
 # ADR-0017: Environments, Wrangler Configuration, CI/CD, Secret Bootstrap, Migrations, and Rollout
 
-- Status: Proposed
-- Date: 2026-12-20
+- Status: Proposed, blocked by flisk-sh/secrets#6, flisk-sh/secrets#18, flisk-sh/secrets#19
+- Date: 2026-12-21
 
 ## Context
 

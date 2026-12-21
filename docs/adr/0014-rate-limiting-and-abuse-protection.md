@@ -1,6 +1,6 @@
 # ADR-0014: Per-token and per-IP rate limiting, enumeration protection, and sign-in bot protection
 
-Status: Proposed
+Status: Proposed, blocked by flisk-sh/secrets#10
 
 Date: 2026-12-21
 

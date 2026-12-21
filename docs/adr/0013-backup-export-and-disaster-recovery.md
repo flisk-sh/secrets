@@ -1,6 +1,6 @@
 # ADR-0013: Backups of Ciphertext, Restore Drills, Encrypted Export, and KEK Loss
 
-- Status: Proposed
+- Status: Proposed, blocked by flisk-sh/secrets#5, flisk-sh/secrets#6
 - Date: 2026-12-21
 
 ## Context

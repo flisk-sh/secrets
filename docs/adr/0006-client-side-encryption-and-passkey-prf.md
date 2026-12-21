@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (Date: 2026-12-21)
+Proposed, blocked by flisk-sh/secrets#13, flisk-sh/secrets#82 (Date: 2026-12-21)
 
 ## Context
 

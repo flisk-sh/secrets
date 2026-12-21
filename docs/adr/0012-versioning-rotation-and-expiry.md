@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed
+Proposed, blocked by flisk-sh/secrets#11
 
 ## Context
 

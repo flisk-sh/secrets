@@ -1,6 +1,6 @@
 # ADR-0009: Authorization model: projects, environments, roles, sharing, and default-deny policy evaluation
 
-Status: Proposed
+Status: Proposed, blocked by flisk-sh/secrets#9, flisk-sh/secrets#82
 Date: 2026-12-21
 
 ## Context
