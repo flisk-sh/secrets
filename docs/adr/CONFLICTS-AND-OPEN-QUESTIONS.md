@@ -52,7 +52,9 @@ Decided: recommended resolution; only a human project `owner` exports, with step
 Resolution: pick one binary name and one key id name when the data model is settled.
 Decided: binary `secrets`, key id `kid` (done in #65) / odykyi / 2026-12-20 (flisk-sh/secrets#22).
 
-**C13. Stale cross-references (ADR-0001, 0002, 0019).** They call later ADRs "planned" or "not reviewed". Update after acceptance; low priority.
+**C13. Stale cross-references (ADR-0001, 0002, 0019).** They call later ADRs "planned" or "not reviewed".
+Resolution: update after acceptance; low priority.
+Decided: recommended resolution, done as part of the #22 acceptance work: the references name ADR-0002 to ADR-0020 by number and topic, and the final #22 PR checks them again when Status changes / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 ## 2. Top 10 open questions
 

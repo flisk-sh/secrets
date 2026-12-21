@@ -114,7 +114,7 @@ Out of scope, recorded as non-goals below. This ADR does not decide the data mod
 
 ## References
 
-- ADR-0002 onwards (planned): data model, token design, key hierarchy, audit log, CLI and web surfaces.
+- ADR-0002 to ADR-0020 in `docs/adr/`, which follow this one: threat model (0002), storage and record format (0003, 0004), keys and zero-knowledge mode (0004 to 0006), authentication and authorization (0007 to 0009), API (0010), audit log (0011), versions, rotation and expiry (0012), backup and export (0013), rate limits (0014), CLI, SDK and browser (0015), observability (0016), deployment (0017), privacy (0018), licensing (0019) and the connector (0020). ADR-0021 onward are about the Cloudflare token rotator, not this service.
 - Flisk Account and Flisk browser design notes (internal, not yet linked here).
 - MADR template for the section layout used in this record.
 - Cloudflare product documentation for Workers, Durable Objects, D1, KV, R2 and Secrets Store. Limits quoted in this ADR are taken from it; no prices are (e.g. https://developers.cloudflare.com/durable-objects/platform/limits/, https://developers.cloudflare.com/secrets-store/); pages re-read 2026-12-05.

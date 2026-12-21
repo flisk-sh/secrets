@@ -1,7 +1,7 @@
 # ADR-0019: Licensing and open-source governance
 
 - Status: Proposed
-- Date: 2026-12
+- Date: 2026-12-21
 
 ## Context
 
@@ -108,4 +108,4 @@ Adopt the following.
 - Open Source Initiative list of approved licences, opensource.org/licenses
 - GitHub private vulnerability reporting and security advisories documentation (https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository).
 - Cloudflare Workers runtime, Web Crypto API support (https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
-- Other ADRs in docs/adr/ (not reviewed in this draft)
+- ADR-0001 (purpose and scope) and ADR-0002 (threat model; supply-chain risks). The other ADRs in `docs/adr/` do not change the licence, contribution or dependency rules here.
