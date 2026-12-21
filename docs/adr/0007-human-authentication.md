@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed, blocked by flisk-sh/secrets#9, flisk-sh/secrets#10, flisk-sh/secrets#14
+Proposed, blocked by flisk-sh/secrets#9, flisk-sh/secrets#14
 
 Date: 2026-12-21
 
@@ -83,7 +83,7 @@ Choose Option D.
 - Workers can verify WebAuthn assertions with a maintained library, and challenge state held in a Durable Object can be made single-use (Durable Objects process requests with input/output gates, https://developers.cloudflare.com/durable-objects/api/storage-api/). [UNVERIFIED: the Cloudflare docs name no WebAuthn library; choice and maintenance status of a Workers-compatible library is a project/third-party question, not answerable from developers.cloudflare.com]
 - Turnstile can gate sign-in and enrolment endpoints without a visible challenge for most users: Managed mode (recommended) chooses automatically between a non-interactive and a checkbox challenge by visitor risk, Non-Interactive shows a spinner only, and Invisible shows nothing (Invisible requires referencing the Turnstile Privacy Addendum in our privacy policy) (https://developers.cloudflare.com/turnstile/concepts/widget/). Note that "most users" is not a documented guarantee; Managed mode may still show a checkbox.
 - A Durable Object per user can hold session records with strong enough consistency for immediate revocation (a Durable Object is a single-threaded, strongly consistent unit; https://developers.cloudflare.com/durable-objects/api/storage-api/).
-- Rate limiting on authentication endpoints can be done with Workers rate-limiting bindings, with caveats. Correction: the binding counts per Cloudflare location, periods are limited to 10 or 60 seconds, and counts are approximate rather than globally exact (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). It suits coarse abuse protection; exact lockout counters (for example failed-attempt limits per account) should live in a Durable Object.
+- Rate limiting on authentication endpoints follows ADR-0014. Exact counters live in Durable Objects (ADR-0014, layer 3): sign-in attempts per account identifier, with progressive delay after failures and no permanent lockout, and session refresh per principal and per session family. The Workers rate-limit binding (ADR-0014, layer 2) is approximate and per Cloudflare location, with periods of 10 or 60 seconds, so it is never the lockout control (https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/, re-read 2026-12-21; flisk-sh/secrets#10).
 
 ## Consequences
 
