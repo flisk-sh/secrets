@@ -278,3 +278,9 @@ test("a Worker in a folder is found through the directory its deploy workflow na
   assert.match(logs.join("\n"), /o\/escape reads CLOUDFLARE_API_TOKEN but has no Wrangler config/);
   assert.deepEqual(configDirs(["      directory: ./a/b/ # c", "directory: /abs", "directory: x/../y"]), ["a/b"]);
 });
+
+test("the rotator token in rotate.yml may read repository contents, which private repositories need (ADR-0032)", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/rotate.yml", import.meta.url), "utf8");
+  const step = workflow.split("- name: Token of the flisk-rotator App")[1].split("- name:")[0];
+  assert.match(step, /permission-contents: read/);
+});
