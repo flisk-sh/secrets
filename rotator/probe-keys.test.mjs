@@ -102,7 +102,7 @@ test("when a Worker cannot take its key, nothing is written to GitHub and the ru
   assert.equal(w.state.tokens.length, 0);
 });
 
-test("targets.json declares gel-probe-keys and analytics, and bad entries are refused", () => {
+test("targets.json declares gel-probe-keys with its servers and analytics, and bad entries are refused", () => {
   validateConfig(real);
   const [probe] = real.mcpProbeKeys;
   assert.deepEqual(probe, {
@@ -110,6 +110,7 @@ test("targets.json declares gel-probe-keys and analytics, and bad entries are re
     servers: [
       { url: "https://analytics.flisk.si/mcp", worker: "analytics", worker_secret: "GEL_PROBE_KEY" },
       { url: "https://fleet.flisk.si/mcp", worker: "fleet", worker_secret: "GEL_PROBE_KEY" },
+      { url: "https://connectors.flisk.si/mcp", worker: "flisk-connectors", worker_secret: "GEL_PROBE_KEY" },
     ],
     copy_to: [{ repo: "flisk-sh/gel", secret: "GEL_MCP_KEYS" }],
   });
