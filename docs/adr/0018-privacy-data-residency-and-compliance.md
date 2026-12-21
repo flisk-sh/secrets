@@ -1,6 +1,6 @@
 # ADR-0018: Personal Data We Hold, Residency and Jurisdiction, Retention, Deletion, and What We Will Not Claim
 
-- Status: Proposed, blocked by flisk-sh/secrets#16
+- Status: Accepted
 - Date: 2026-12-21
 
 ## Context
@@ -11,7 +11,7 @@ Three facts shape the options. First, the secret values are customer content: we
 
 This ADR decides the position, not the legal basis analysis. Legal review is an open question and must happen before any statement is published as a commitment.
 
-Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time (D1 hints: wnam, enam, weur, eeur, apac, oc; hints are best-effort, not binding; https://developers.cloudflare.com/d1/configuration/data-location/) (with read replication, replicas are created in every available region, but if a jurisdiction is set they are created only within it; a location hint applies to the primary); R2 accepts a bucket location hint (wnam, enam, weur, eeur; honoured only when a bucket name is first created); Cloudflare offers jurisdiction restrictions `eu` and `fedramp` for D1, R2 and Durable Objects (D1 also lists `us`), set at creation, and a jurisdiction takes precedence over a location hint (https://developers.cloudflare.com/d1/configuration/data-location/) Secrets Store documents no location hint or jurisdiction and states that secrets are "stored across all Cloudflare data centers" (https://developers.cloudflare.com/secrets-store/), so it cannot be region-restricted; the Workers secrets page, where the KEK lives (ADR-0005), documents no location or jurisdiction for secret values (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21); Cloudflare publishes a subprocessor list that we link to rather than restate (https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services).
+Cloudflare capabilities assumed here, each to be confirmed before implementation: D1 and Durable Objects accept a location hint at creation time (D1 hints: wnam, enam, weur, eeur, apac, oc; hints are best-effort, not binding; https://developers.cloudflare.com/d1/configuration/data-location/) (with read replication, replicas are created in every available region, but if a jurisdiction is set they are created only within it; a location hint applies to the primary); R2 accepts a bucket location hint (wnam, enam, weur, eeur; honoured only when a bucket name is first created); Cloudflare offers the jurisdictions `eu`, `us` and `fedramp` for D1, R2 and Durable Objects, set when the resource is created, and a jurisdiction takes precedence over a location hint (https://developers.cloudflare.com/d1/configuration/data-location/, https://developers.cloudflare.com/r2/reference/data-location/, https://developers.cloudflare.com/durable-objects/reference/data-location/, read 2026-12-21); a jurisdiction controls only where the resource runs and stores data, Workers may still reach it from anywhere, and a Durable Object ID is logged outside its jurisdiction for billing and debugging (https://developers.cloudflare.com/durable-objects/reference/data-location/, read 2026-12-21); Secrets Store documents no location hint or jurisdiction and states that secrets are "stored across all Cloudflare data centers" (https://developers.cloudflare.com/secrets-store/), so it cannot be region-restricted; the Workers secrets page, where the KEK lives (ADR-0005), documents no location or jurisdiction for secret values (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21); Cloudflare publishes a subprocessor list that we link to rather than restate (https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services).
 
 ## Decision Drivers
 
@@ -43,7 +43,7 @@ Each deployment picks one region for D1, Durable Objects, and R2 through locatio
 
 ### Option C: Customer-selectable region with jurisdiction restriction, enforced per tenant
 
-Offer each account a region at signup, enforced by Cloudflare jurisdiction features (`eu`/`fedramp` confirmed for D1, R2 and Durable Objects; https://developers.cloudflare.com/d1/configuration/data-location/) for all products that touch the account's data, except KEK access: the KEK is a Workers secret (ADR-0005), and Cloudflare documents no location or jurisdiction for secret values (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21), so KEK residency cannot be promised.
+Offer each account a region at signup, enforced by Cloudflare jurisdiction features (`eu`, `us` and `fedramp` for D1, R2 and Durable Objects; https://developers.cloudflare.com/d1/configuration/data-location/, read 2026-12-21) for all products that touch the account's data, except KEK access: the KEK is a Workers secret (ADR-0005), and Cloudflare documents no location or jurisdiction for secret values (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21), so KEK residency cannot be promised.
 
 - Good, because it gives the strongest residency story and can meet stricter customer demands later.
 - Bad, because it is the most complex to build and test, and it depends on product coverage we have not verified.
@@ -62,7 +62,14 @@ Concretely:
    - Audit entries: a salted actor reference that resolves to the actor ID while the account exists (ADR-0011), action, secret name or ID, timestamp, and source IP truncated to a network prefix. Audit entries never include secret values.
    - Rate-limit and abuse counters: keyed by a salted hash of IP and account ID, with a short time-to-live (ADR-0014).
    - Secret contents: encrypted. We treat them as customer content and do not read them outside a user-initiated request. Plaintext secret values are never written to logs, audit entries, or error messages, and are returned only in response to an authenticated, user-initiated read.
-2. **Residency.** Each deployment declares its storage region in its configuration file and in the privacy page. Storage bindings use location hints that match that region (https://developers.cloudflare.com/d1/configuration/data-location/). Where available, use a jurisdiction (`eu`) rather than a hint, since a hint is not binding. The privacy page says that request handling and network transit happen at Cloudflare's edge and are not pinned to the region. KEK residency is not promised: the KEK is a Workers secret with no documented location or jurisdiction (ADR-0005). The exact customer wording is flisk-sh/secrets#16.
+2. **Residency.** Each deployment declares its storage region in its configuration file and in the privacy page. Storage bindings use location hints that match that region (https://developers.cloudflare.com/d1/configuration/data-location/). Where available, use a jurisdiction (`eu`) rather than a hint, since a hint is not binding. The privacy page says that request handling and network transit happen at Cloudflare's edge and are not pinned to the region. KEK residency is not promised: the KEK is a Workers secret with no documented location or jurisdiction (ADR-0005). A jurisdiction can only be set when a resource is created, so the promise covers only resources created with it. A deployment that makes the promise below creates its Durable Object namespace and R2 buckets with the jurisdiction; a location hint alone is not enough for it.
+
+   Decided: data-only residency, KEK exception stated / odykyi / 2026-12-21 (flisk-sh/secrets#16). A promise that also covers the KEK needs ADR-0005 Option C (external KMS); revisit it only then. The README and any privacy page use this sentence, word for word, and nothing broader:
+
+   > Stored data (secret ciphertext, metadata, audit entries, backups) is kept in the `eu` jurisdiction for deployments configured that way, using Cloudflare Durable Object and R2 jurisdiction restrictions, set when each resource is created; Durable Object IDs are still logged outside it for billing and debugging. Requests are handled at Cloudflare's edge and are not pinned to a region. The key that wraps data keys (the KEK) is a Workers secret, for which Cloudflare documents no location or jurisdiction, so KEK access is not covered by this promise. Workers Logs follow the account's Customer Metadata Boundary if one is configured.
+
+   Legal review of this sentence is flisk-sh/secrets#108. The Workers Logs clause rests on point 4.
+
 3. **Jurisdiction.** The owner's own deployment picks the jurisdiction that fits the owner. We publish the region we use and the subprocessor list we rely on, and we do not write our own list.
 4. **Retention** (figures are proposals, to be confirmed):
    - Audit entries: kept for a fixed period, then deleted, except entries needed to prove a deletion happened (see point 5). Period is an open question.
@@ -112,13 +119,14 @@ Concretely:
 
 ## Open Questions
 
-- Which legal bases and transfer mechanisms apply to the owner's deployment, and who reviews them?
+- Which legal bases and transfer mechanisms apply to the owner's deployment, and who reviews them? The review of the residency sentence in point 2 is flisk-sh/secrets#108.
 - What are the audit retention period and the session tail length?
 - Should IP addresses be stored as prefixes, as hashes, or not at all in audit entries?
 - Is an unresolvable actor reference enough for deletion requests, or must the audit entry itself be removed in some cases?
-- Which Cloudflare products support location hints and jurisdiction restriction in the chosen configuration? D1, R2 and Durable Objects support both hints and the `eu`/`fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/); Secrets Store supports neither (https://developers.cloudflare.com/secrets-store/), and Workers secrets, which hold the KEK, document neither (ADR-0005).
 - What response time do we commit to for data subject requests, if any?
 - Do we publish the personal data inventory as a public file, or only in the repository?
+
+Answered on 2026-12-21 (flisk-sh/secrets#16), which Cloudflare products support location hints and jurisdictions: D1, R2 and Durable Objects support hints and the `eu`, `us` and `fedramp` jurisdictions (https://developers.cloudflare.com/d1/configuration/data-location/, read 2026-12-21); Secrets Store supports neither (https://developers.cloudflare.com/secrets-store/, read 2026-12-21), and Workers secrets, which hold the KEK, document neither (https://developers.cloudflare.com/workers/configuration/secrets/, read 2026-12-21). So the promise in point 2 covers stored data and not KEK access.
 
 ## References
 

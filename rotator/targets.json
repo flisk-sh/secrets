@@ -515,6 +515,17 @@
       "zones": [
         "flisk.si"
       ]
+    },
+    {
+      "id": "extension-dist",
+      "enabled": true,
+      "repo": "flisk-sh/flisk-extension-dist",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "Workers KV Storage Write"
+      ]
     }
   ],
   "githubApps": [
