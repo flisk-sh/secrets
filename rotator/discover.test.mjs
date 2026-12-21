@@ -155,7 +155,7 @@ test("a repository GitHub will not show is skipped, not fatal", async () => {
 });
 
 /** The rotator with discovery, against an in-memory Cloudflare and GitHub. */
-function rotatorWorld({ files, secrets = {}, workerSecrets = {} }) {
+function rotatorWorld({ files, secrets = {}, workerSecrets = {}, privates = [] }) {
   const ACCOUNT = "a".repeat(32);
   const state = { tokens: [], made: 0, put: [], secrets: new Map(Object.entries(secrets)), logs: [] };
   const reply = (result, status = 200) => new Response(JSON.stringify({ success: status < 400, result, errors: status < 400 ? [] : [{ code: status, message: "no" }] }), { status });
@@ -190,7 +190,7 @@ function rotatorWorld({ files, secrets = {}, workerSecrets = {} }) {
     }
     return reply(null, 404);
   };
-  const repos = Object.keys(files).map((full) => repo(full.split("/")[1]));
+  const repos = Object.keys(files).map((full) => repo(full.split("/")[1], { private: privates.includes(full) }));
   const { runGh: read } = org({ repos, files, search: Object.keys(files) });
   const runGh = async (args, { input } = {}) => {
     if (args[0] === "secret") {
@@ -222,6 +222,20 @@ test("a discovered repository gets a token, unless it already has one made by ha
   assert.equal(w.state.secrets.get("repos/o/fresh/actions/secrets/CLOUDFLARE_API_TOKEN"), "SECRET-CF-1");
   assert.equal(w.state.secrets.get("repos/o/handmade/actions/secrets/CLOUDFLARE_API_TOKEN"), "by hand");
   assert.match(w.state.logs.join("\n"), /handmade: o\/handmade keeps its own CLOUDFLARE_API_TOKEN/);
+});
+
+test("a private repository also gets the account ID, even when it keeps its own token; a public one does not", async () => {
+  const toml = (name) => ({ ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "${name}"` });
+  const files = { "o/hush": toml("hush"), "o/handmade": toml("handmade"), "o/set": toml("set"), "o/open": toml("open") };
+  const at = (name, secret) => `repos/o/${name}/actions/secrets/${secret}`;
+  const secrets = { [at("handmade", "CLOUDFLARE_API_TOKEN")]: "by hand", [at("set", "CLOUDFLARE_ACCOUNT_ID")]: "theirs", [at("gel", "MCP_KEYS")]: "x" };
+  const w = rotatorWorld({ files, secrets, workerSecrets: { old: ["PROBE_KEY"] }, privates: ["o/hush", "o/handmade", "o/set"] });
+  await w.run();
+  assert.equal(w.state.secrets.get(at("hush", "CLOUDFLARE_ACCOUNT_ID")), "a".repeat(32));
+  assert.equal(w.state.secrets.get(at("handmade", "CLOUDFLARE_ACCOUNT_ID")), "a".repeat(32));
+  assert.equal(w.state.secrets.get(at("set", "CLOUDFLARE_ACCOUNT_ID")), "theirs", "one already there is left alone");
+  assert.equal(w.state.secrets.has(at("open", "CLOUDFLARE_ACCOUNT_ID")), false, "public repositories have the organization secret");
+  assert.ok(!w.state.logs.join("\n").includes("a".repeat(32)));
 });
 
 test("a discovered MCP server without its key makes new keys for all; one not deployed yet is left out", async () => {

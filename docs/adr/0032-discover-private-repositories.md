@@ -20,6 +20,8 @@ must not appear in either.
   the job, in discovery's lines and in every rotation line after them. The summary counts private repositories; it
   does not list them.
 - A private repository is never added to `targets.json`. Discovery is its only way in.
+- A private repository also gets `CLOUDFLARE_ACCOUNT_ID`, next to its token: on the GitHub Free plan the organization
+  secret does not reach it. A value that is already there is left alone.
 - The `flisk-rotator` App reads files with "Contents: read": for a public repository it did not need it, for a
   private one it does. It stays read-only.
 
