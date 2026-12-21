@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed. Adds the list `serviceKeys` to `rotator/targets.json`. The token itself is decided in flisk-sh/connectors, ADR 0127.
+Accepted (2026-12-21). Adds the list `serviceKeys` to `rotator/targets.json`. The token itself is decided in flisk-sh/connectors, ADR 0127.
 
 ## In short
 

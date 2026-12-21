@@ -53,7 +53,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0025](docs/adr/0025-mcp-probe-keys.md) | MCP probe keys | Proposed | One key per keyed MCP server, set in its Worker and copied to GEL as one map; made when missing, never rotated on a schedule. |
 | [0026](docs/adr/0026-discover-what-repositories-need.md) | Discover what repositories need | Proposed | Every run reads the public repos and onboards those whose writers can all push to flisk-sh/gel; no pull request per repository. |
 | [0032](docs/adr/0032-discover-private-repositories.md) | Discover private repositories | Proposed | Discovery also reads private repos and masks their names in the public logs; the rotator App needs Contents: read. |
-| [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Proposed | The rotator makes an fs1 key pair per calling service, sets both halves in the Workers, and replaces them |
+| [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Accepted | The rotator makes an fs1 key pair per calling service, sets both halves in the Workers, and replaces them |
 
 ## License
 
