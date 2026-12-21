@@ -61,7 +61,8 @@ Layers, outermost first:
 3. Durable Object counters, exact, for:
    - sign-in and callback routes: per IP and per account identifier, with a global cap per IP prefix;
    - machine token exchange and human session refresh: per principal, and per session family for humans (ADR-0007);
-   - secret reveal: per token and per vault, with a stricter budget than metadata reads.
+   - secret reveal: per token and per vault, with a stricter budget than metadata reads;
+   - bulk export (ADR-0013): per principal and per project, with a stricter budget than reveal.
 4. Cloudflare Turnstile (free; server-side verification by POST to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; tokens are single-use and valid 300 s) (https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) on the human sign-in page and on the web token-issuance form. Turnstile is not required for the machine token exchange, which presents the principal's bootstrap credential (ADR-0008). There is no separate proof of possession in v1; the exchange has its own per-principal limit (below).
 
 Concrete starting values are placeholders to be tuned, not commitments. The defaults table lives in configuration, and every value is documented with its rationale.
@@ -79,7 +80,7 @@ DoS posture on Workers:
 - Expensive operations (encryption, hash verification, large listings) have their own budgets and page sizes; no endpoint performs unbounded subrequests.
 - The service degrades by returning 429 or 503, never by partially completing a sensitive write.
 
-Limiter failure policy: if the exact counter for sign-in or reveal cannot be reached, the request fails closed (503). If the approximate binding fails, the request proceeds but is recorded as degraded, and the error rate is alerted on.
+Limiter failure policy: if the exact counter for sign-in, reveal or export cannot be reached, the request fails closed (503). If the approximate binding fails, the request proceeds but is recorded as degraded, and the error rate is alerted on.
 
 Keying and privacy: IPv6 is aggregated to a /64 prefix. Counter keys are keyed hashes, and raw IPs are not kept beyond the active window.
 

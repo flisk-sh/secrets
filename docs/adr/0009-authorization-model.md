@@ -64,7 +64,7 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
   - `reader`: viewer plus `reveal`.
   - `editor`: reader plus `write`.
   - `admin`: editor plus manage grants and machine principals for the environments it covers. Admins cannot grant more than they hold.
-  - `owner`: admin plus delete the project and transfer ownership. A project has at least one owner.
+  - `owner`: admin plus delete the project, transfer ownership, and export the project (ADR-0013). A project has at least one owner. Export is a role permission, not an action in the scope vocabulary: the evaluator checks the human's `owner` role in a signed-in session, so no machine or Flisk browser token can carry it. The bundle holds only the environments the owner's grants cover.
 - Environment flags: `prod` is marked `protected`. `reveal` and delete (a `write`) always require a recent step-up (see ADR-0007) for humans, in every environment. On a protected environment, every `write` also requires step-up for humans, and `reveal` and `write` by a machine require a token whose resource lists `prod` by name. Other environments do not require step-up for other writes. Step-up applies to humans only.
 - Machine principals never delete. A machine `editor`'s `write` creates and updates values only.
 - Principals: a human (Flisk Account subject) or a machine identity (ADR-0008), which may hold `reader` or `editor` only. A machine identity's grant may also carry a name prefix and the `version=current` constraint. Prefixes are for CI, for example `db-` for the secrets one job needs.
@@ -85,8 +85,8 @@ Chosen: Option B, role-based access control with per-environment grants, evaluat
 2. Resolve project, environment and secret. Unknown targets get the same response as forbidden, so existence does not leak.
 3. Keep the principal's grants for that project whose environments include the target and whose prefix, if any, matches the secret name.
 4. Permissions are the union of role permissions from those grants. Explicit `deny` rules remove permissions and always win.
-5. If the requested action is not in the permissions, deny. Deny a delete by a machine principal. Deny a request that breaks the token's constraints (`version=current`, `origin`). There is no fallback allow.
-6. For `reveal` and `delete`, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and a token whose resource lists `prod` (machines). Failure returns a distinct "step-up required" response.
+5. If the requested action is not in the permissions, deny. Deny an export unless the caller is a human with `owner` in those grants. Deny a delete by a machine principal. Deny a request that breaks the token's constraints (`version=current`, `origin`). There is no fallback allow.
+6. For `reveal`, `delete` and export, require step-up (humans) in every environment. On protected environments, also require step-up for `write` (humans) and a token whose resource lists `prod` (machines). Failure returns a distinct "step-up required" response.
 7. Write an audit record (`actor_ref` for the principal, ADR-0011; action, target, decision, rule id, time). It never contains a secret value.
 
 The evaluator is a pure function of (principal, grants, action, target, context), so it is unit-tested with a table of cases, including default-deny cases.

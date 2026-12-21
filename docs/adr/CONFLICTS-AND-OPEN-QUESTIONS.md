@@ -45,6 +45,7 @@ Resolution: during the grace period, pinned and alias reads succeed and `current
 
 **C11. Bulk export vs reveal controls (ADR-0007, 0010, 0013, 0014, 0015).** Export contains all values, yet reveal needs scope, step-up, rate limits and per-read audit; ADR-0015 excludes bulk export from the browser.
 Resolution: export is owner-only, step-up gated, rate limited and audited; state the browser exclusion in ADR-0013.
+Decided: recommended resolution; only a human project `owner` exports, with step-up, an exact rate limit and an audit entry naming every version, and no machine or Flisk browser token can export / odykyi / 2026-12-21 (flisk-sh/secrets#22).
 
 **C12. Naming (ADR-0004, 0005, 0012, 0015, 0017).** The project was renamed from keys-vault to secrets, so the CLI name is now `secrets` everywhere; the identifiers `kekId`, `kid` and `key_id` are still inconsistent across the ADRs and need one name.
 Resolution: pick one binary name and one key id name when the data model is settled.
