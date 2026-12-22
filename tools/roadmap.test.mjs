@@ -24,7 +24,7 @@ test("each step has its own id, a known size and state, and a source", () => {
   for (const [id, , who, size, status, source] of steps) {
     assert.match(who, /^(us|people)$/, id);
     assert.match(size, /^(XS|S|M|L|XL|fog)$/, id);
-    assert.match(status, /^(idea|building|shipped)$/, id);
+    assert.match(status, /^(idea|building|shipped|parked)$/, id);
     assert.match(source, /\]\(/, `${id} needs a link to its source`);
   }
 });
