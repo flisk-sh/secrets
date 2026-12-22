@@ -138,11 +138,29 @@
                 {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["repo", "environment"],
+                  "required": [
+                    "repo",
+                    "environment"
+                  ],
                   "properties": {
-                    "repo": { "type": "string", "pattern": "^[\\w.-]+/[\\w.-]+$" },
-                    "environment": { "type": "string", "pattern": "^[\\w.-]+( [\\w.-]+)*$", "description": "The App ID and key go only into this environment, never into a repository secret. lock.mjs limits it to the default branch first (ADR-0031)." },
-                    "branches": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^(claude|gel|release|bot)/[\\w.-]*\\*?[\\w.-]*$" }, "description": "Branch patterns that may also use the environment, besides the default branch. Only under claude/, gel/, release/ or bot/: lock.mjs already limits those branches to the maintainers and the flisk-gel App, so nobody is added." }
+                    "repo": {
+                      "type": "string",
+                      "pattern": "^[\\w.-]+/[\\w.-]+$"
+                    },
+                    "environment": {
+                      "type": "string",
+                      "pattern": "^[\\w.-]+( [\\w.-]+)*$",
+                      "description": "The App ID and key go only into this environment, never into a repository secret. lock.mjs limits it to the default branch first (ADR-0031)."
+                    },
+                    "branches": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^(claude|gel|release|bot)/[\\w.-]*\\*?[\\w.-]*$"
+                      },
+                      "description": "Branch patterns that may also use the environment, besides the default branch. Only under claude/, gel/, release/ or bot/: lock.mjs already limits those branches to the maintainers and the flisk-gel App, so nobody is added."
+                    }
                   }
                 }
               ]
@@ -180,7 +198,6 @@
         "required": [
           "id",
           "caller",
-          "worker",
           "calls"
         ],
         "properties": {
@@ -197,7 +214,32 @@
           "worker": {
             "type": "string",
             "pattern": "^[a-z0-9-]+$",
-            "description": "Name of the caller's Worker. It gets the private key."
+            "description": "Name of the caller's Worker. It gets the private key. Give this or githubRepo, not both."
+          },
+          "githubRepo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+            "description": "For a test that runs in GitHub Actions: the repository whose Actions secrets get the private key, instead of a Worker."
+          },
+          "githubSecrets": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kid",
+              "key"
+            ],
+            "properties": {
+              "kid": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$",
+                "description": "Secret that gets the time the key was made."
+              },
+              "key": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]*$",
+                "description": "Secret that gets the private key."
+              }
+            }
           },
           "calls": {
             "type": "array",

@@ -647,6 +647,21 @@
           "url": "https://ship.flisk.si"
         }
       ]
+    },
+    {
+      "id": "chat-e2e-fs1",
+      "caller": "chat-e2e",
+      "githubRepo": "flisk-sh/chat",
+      "githubSecrets": {
+        "kid": "E2E_FS1_KID",
+        "key": "E2E_FS1_KEY"
+      },
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
     }
   ],
   "discover": {

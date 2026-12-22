@@ -37,7 +37,7 @@ const CHECK_PASSES = 3;
 const PRIVATE = "FS1_KEY_";
 const publicPrefix = (caller) => `FS1_PUB_${caller.toUpperCase().replace(/-/g, "_")}_`;
 
-const ENTRY_KEYS = ["id", "caller", "worker", "calls"];
+const ENTRY_KEYS = ["id", "caller", "worker", "githubRepo", "githubSecrets", "calls"];
 const CALL_KEYS = ["worker", "url"];
 
 /** "202612210923", in UTC. */
@@ -51,7 +51,15 @@ export function validateServiceKeys(entries, { problems, ids, unknown }) {
     if (!/^[a-z0-9-]+$/.test(e.id ?? "")) problems.push(`service key id "${e.id}" must be lowercase letters, digits and dashes`);
     if (ids.has(e.id)) problems.push(`id "${e.id}" is used twice`);
     ids.add(e.id);
-    for (const key of ["caller", "worker"]) if (!/^[a-z0-9-]+$/.test(e[key] ?? "")) problems.push(`"${e.id}" needs ${key} in lowercase letters, digits and dashes`);
+    // The private half goes into a Worker (worker), or for a test that runs in GitHub Actions into the repository's secrets (githubRepo).
+    if (Boolean(e.worker) === Boolean(e.githubRepo)) problems.push(`"${e.id}" needs exactly one of worker and githubRepo`);
+    if (e.worker && !/^[a-z0-9-]+$/.test(e.worker)) problems.push(`"${e.id}" needs worker in lowercase letters, digits and dashes`);
+    if (!/^[a-z0-9-]+$/.test(e.caller ?? "")) problems.push(`"${e.id}" needs caller in lowercase letters, digits and dashes`);
+    if (e.githubRepo) {
+      if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(e.githubRepo)) problems.push(`"${e.id}" needs githubRepo as owner/name`);
+      for (const k of ["kid", "key"]) if (!/^[A-Z][A-Z0-9_]*$/.test(e.githubSecrets?.[k] ?? "")) problems.push(`"${e.id}" needs githubSecrets.${k} as a secret name in capitals`);
+      unknown(e.githubSecrets ?? {}, ["kid", "key"], `githubSecrets of "${e.id}"`);
+    }
     // Two entries for one caller would each delete the other's keys.
     if (callers.has(e.caller)) problems.push(`caller "${e.caller}" is used twice`);
     callers.add(e.caller);
@@ -75,14 +83,17 @@ async function makePair() {
  * One caller. `secrets` lists, sets and deletes secrets of a Worker. Returns nothing; throws when a step fails, and the
  * caller then still has its old key, which still works.
  */
-export async function rotateServiceKey(entry, { secrets, rotateAfterDays, graceHours, force, leaked, dryRun, now, wait, fetch: doFetch, log }) {
+export async function rotateServiceKey(entry, { secrets, github, rotateAfterDays, graceHours, force, leaked, dryRun, now, wait, fetch: doFetch, log }) {
   const prefix = publicPrefix(entry.caller);
   const times = (names, start) => names.filter((n) => n.startsWith(start) && /^\d{12}$/.test(n.slice(start.length))).map((n) => n.slice(start.length));
   const newestOf = (list) => list.reduce((newest, t) => (t > newest ? t : newest), "");
 
-  const held = times(await secrets.list(entry.worker), PRIVATE);
   const services = [];
   for (const c of entry.calls) services.push({ ...c, has: times(await secrets.list(c.worker), prefix) });
+  // A Worker lists its private keys by name. A GitHub secret has no time in its name and its value cannot be read, so for a
+  // repository the newest public key stands for the private one, as long as both secrets exist; when one is missing there is none.
+  const inGithub = entry.githubRepo ? (await github.has(entry.githubRepo, entry.githubSecrets.kid)) && (await github.has(entry.githubRepo, entry.githubSecrets.key)) : false;
+  const held = entry.githubRepo ? (inGithub ? [...new Set(services.flatMap((s) => s.has))].sort().slice(-1) : []) : times(await secrets.list(entry.worker), PRIVATE);
 
   const remove = async (worker, name, why) => {
     if (!dryRun) await secrets.remove(worker, name);
@@ -115,7 +126,7 @@ export async function rotateServiceKey(entry, { secrets, rotateAfterDays, graceH
     if (age < graceHours * HOUR) return;
     for (const time of held.filter((t) => t !== current)) {
       // The caller first: it must never hold a key the services no longer accept.
-      await remove(entry.worker, PRIVATE + time, "replaced");
+      if (!entry.githubRepo) await remove(entry.worker, PRIVATE + time, "replaced");
       for (const s of services) if (s.has.includes(time)) await remove(s.worker, prefix + time, "replaced");
     }
     return;
@@ -137,13 +148,22 @@ export async function rotateServiceKey(entry, { secrets, rotateAfterDays, graceH
     throw leaked ? new Error(`${error.message}. THE LEAKED KEY STILL WORKS: run it again, or delete ${prefix}* from ${services.map((s) => s.worker).join(", ")}`) : error;
   }
   // When this fails the caller may have the key all the same, so the public half stays; the next run sorts it out.
-  await secrets.set(entry.worker, PRIVATE + time, pair.privateKey);
+  if (entry.githubRepo) {
+    try {
+      await github.set(entry.githubRepo, entry.githubSecrets.kid, time);
+      await github.set(entry.githubRepo, entry.githubSecrets.key, pair.privateKey);
+    } catch (error) {
+      // The test would hold a key fleet does not know, so fleet must not keep this one either.
+      for (const s of services) await secrets.remove(s.worker, prefix + time).catch(() => {});
+      throw error;
+    }
+  } else await secrets.set(entry.worker, PRIVATE + time, pair.privateKey);
   log(`${entry.id}: made the key ${time} for ${entry.caller}, accepted by ${services.map((s) => s.worker).join(", ")} (${reason})`);
 
   if (!leaked) return;
   // The services first: that is what stops whoever has the leaked key.
   for (const s of services) for (const old of s.has) await remove(s.worker, prefix + old, "leaked");
-  for (const old of held) await remove(entry.worker, PRIVATE + old, "leaked");
+  if (!entry.githubRepo) for (const old of held) await remove(entry.worker, PRIVATE + old, "leaked");
 }
 
 /** Signs a test call with the new key until the service accepts it a few times in a row, or for two minutes. */

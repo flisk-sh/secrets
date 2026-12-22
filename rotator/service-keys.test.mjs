@@ -17,6 +17,20 @@ const signingKey = (secrets) => {
   return kid && { kid, privateKey: secrets[`FS1_KEY_${kid}`] };
 };
 
+/** GitHub Actions secrets in memory: "api .../actions/secrets/NAME" reads one, "secret set NAME --repo R" writes one. */
+function ghFake(w, args, input) {
+  if (args[0] === "api") {
+    const name = args[1].split("/").at(-1);
+    if (name in w.gh) return "{}";
+    throw Object.assign(new Error("gh"), { stderr: "HTTP 404" });
+  }
+  if (args[0] === "secret" && args[1] === "set") {
+    if (w.failGh) throw Object.assign(new Error("gh"), { stderr: "HTTP 500" });
+    w.gh[args[2]] = input;
+  }
+  return "";
+}
+
 /** What a service does with a test call: 204 for a JWT signed with a public key it holds, else 401. */
 function answerCheck(request, { secrets, aud, now }) {
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
@@ -24,7 +38,7 @@ function answerCheck(request, { secrets, aud, now }) {
   try {
     const header = JSON.parse(Buffer.from(head, "base64url"));
     const claims = JSON.parse(Buffer.from(body, "base64url"));
-    const x = secrets[`FS1_PUB_${claims.iss.toUpperCase()}_${header.kid}`];
+    const x = secrets[`FS1_PUB_${claims.iss.toUpperCase().replace(/-/g, "_")}_${header.kid}`];
     const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x }, format: "jwk" });
     const ok =
       header.alg === "EdDSA" && header.typ === "flisk-service+jwt" && claims.aud === aud && claims.scope === "check" && claims.why === "cleanup" &&
@@ -41,7 +55,7 @@ const entry = (over = {}) => ({ id: "ship-fs1", caller: "ship", worker: "flisk-s
 
 /** Cloudflare Workers with their secrets in memory. The services check a test call with the real code. */
 function world({ entries = [entry()] } = {}) {
-  const w = { now: START, tokens: [], made: 0, workers: { "flisk-ship": {}, "flisk-bot": {}, fleet: {}, host: {} }, order: [], logs: [], calls: 0, fail: () => false, answer: null };
+  const w = { now: START, tokens: [], made: 0, workers: { "flisk-ship": {}, "flisk-bot": {}, fleet: {}, host: {} }, order: [], logs: [], calls: 0, fail: () => false, answer: null, gh: {} };
   const reply = (result, status = 200) => new Response(JSON.stringify({ success: status < 400, result, errors: status < 400 ? [] : [{ code: status, message: "no" }] }), { status });
   const fetch = async (url, { method, headers, body }) => {
     const path = new URL(url).pathname.replace("/client/v4", "");
@@ -76,7 +90,7 @@ function world({ entries = [entry()] } = {}) {
   };
   const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], serviceKeys: entries };
   w.run = (options) =>
-    createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh: async () => "", accountId: ACCOUNT, serviceFetch, now: () => w.now, wait: async () => {}, log: (l) => w.logs.push(l) }).run(options);
+    createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh: async (args, { input } = {}) => ghFake(w, args, input), accountId: ACCOUNT, serviceFetch, now: () => w.now, wait: async () => {}, log: (l) => w.logs.push(l) }).run(options);
   w.later = (days) => (w.now += days * DAY);
   w.names = (worker) => Object.keys(w.workers[worker]).sort();
   return w;
@@ -208,7 +222,7 @@ test("plan changes no key", async () => {
 
 test("targets.json lists every caller, a merge runs a changed one, and bad entries are refused", () => {
   validateConfig(real);
-  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform"]);
+  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "chat-e2e"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship"]);
   assert.deepEqual(changedIds({ serviceKeys: [entry()] }, { serviceKeys: [entry({ calls: [service("host")] })] }), ["ship-fs1"]);
   const bad = (serviceKeys) => () => validateConfig({ ...real, serviceKeys });
@@ -217,4 +231,39 @@ test("targets.json lists every caller, a merge runs a changed one, and bad entri
   assert.throws(bad([entry({ calls: [] })]), /at least one service/);
   assert.throws(bad([entry({ calls: [{ worker: "fleet", url: "http://fleet.example" }] })]), /https:\/\/host/);
   assert.throws(bad([entry({ secret: "x" })]), /unknown field "secret"/);
+});
+
+const e2e = () => entry({ id: "chat-e2e-fs1", caller: "chat-e2e", worker: undefined, githubRepo: "flisk-sh/chat", githubSecrets: { kid: "E2E_FS1_KID", key: "E2E_FS1_KEY" } });
+
+test("a test in GitHub Actions gets its key as repository secrets, after the service has accepted it", async () => {
+  const w = world({ entries: [e2e()] });
+  await w.run();
+  assert.deepEqual(w.order, [`PUT fleet FS1_PUB_CHAT_E2E_${FIRST}`]);
+  assert.equal(w.gh.E2E_FS1_KID, FIRST);
+  assert.ok(w.gh.E2E_FS1_KEY);
+  assert.ok(!w.logs.join("\n").includes(w.gh.E2E_FS1_KEY), "no key reaches the log");
+  w.later(30);
+  await w.run();
+  assert.equal(w.order.length, 1, "not due yet");
+  w.later(31);
+  await w.run();
+  assert.equal(w.gh.E2E_FS1_KID, "202702200923");
+  assert.equal(w.names("fleet").length, 2);
+  w.later(1.1);
+  await w.run();
+  assert.deepEqual(w.names("fleet"), ["FS1_PUB_CHAT_E2E_202702200923"], "the old public key goes after the grace time");
+});
+
+test("a missing repository secret gets a new key, and a failed write leaves fleet without the new public key", async () => {
+  const w = world({ entries: [e2e()] });
+  await w.run();
+  delete w.gh.E2E_FS1_KEY;
+  w.later(1);
+  await w.run();
+  assert.ok(w.gh.E2E_FS1_KEY, "made again");
+  assert.deepEqual(w.names("fleet").length, 1, "the unusable public key was removed");
+  w.later(61);
+  w.failGh = true;
+  await assert.rejects(w.run());
+  assert.equal(w.names("fleet").length, 1, "the new public key is removed again");
 });
