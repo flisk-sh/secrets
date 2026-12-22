@@ -18,6 +18,8 @@ The order is the priority. Size is XS to XL, or `fog` when we cannot describe th
 | S9 | Connect a provider in under a minute: a button to the provider's key page, a paste box that tests the key at once, a clear error | people | M | idea | [0035](docs/adr/0035-connect-a-provider-in-a-minute.md) |
 | S5 | One page with everything a person has connected, and Disconnect | people | M | idea | [0034](docs/adr/0034-fewer-keys-before-a-vault.md) |
 | S7 | Deploy without a stored Cloudflare token | us | fog | idea | [0021](docs/adr/0021-cloudflare-token-rotator.md) |
+| S10 | Login's signing key has an id and a public key list, so it can be replaced without signing anybody out | us | S | idea | [connectors 0140](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0140-login-speaks-openid-connect.md) |
+| S11 | A Google sign-in secret for login, at the end of the sign-in work (step 9) | us | XS | idea | [connectors 0142](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0142-session-code-has-one-source.md) |
 | S4 | Connect a computer provider by signing in, not by pasting a key | people | fog | parked | [0034](docs/adr/0034-fewer-keys-before-a-vault.md) |
 | S8 | The vault, for everybody: people, Flisk's services, maybe a product | people | XL | parked | [0001](docs/adr/0001-purpose-scope-and-non-goals.md), waits on [0034](docs/adr/0034-fewer-keys-before-a-vault.md) |
 
@@ -40,11 +42,11 @@ Everything else can start on its own.
 
 ## Decided not to build
 
-- **S6, signed tokens for model calls:** dropped. Guests have no login, so chat, learn, bot, founder and grow keep their `INFERENCE_KEY` ([connectors#369](https://github.com/flisk-sh/connectors/pull/369), ADR 0135).
+- **S6, signed tokens for model calls:** dropped. Guests have no login, so chat, learn, bot, founder and grow keep their `INFERENCE_KEY` ([connectors 0135](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0135-inference-keeps-its-key.md)).
 
 ## Open decisions
 
-None. [0034](docs/adr/0034-fewer-keys-before-a-vault.md) is accepted; [0035](docs/adr/0035-connect-a-provider-in-a-minute.md) waits for the owner's review.
+None.
 
 ## Keeping this file right
 
