@@ -649,6 +649,21 @@
       ]
     },
     {
+      "id": "account-fs1",
+      "caller": "account",
+      "worker": "flisk-account",
+      "calls": [
+        {
+          "worker": "flisk-platform",
+          "url": "https://platform.flisk.si"
+        },
+        {
+          "worker": "flisk-ship",
+          "url": "https://ship.flisk.si"
+        }
+      ]
+    },
+    {
       "id": "chat-e2e-fs1",
       "caller": "chat-e2e",
       "githubRepo": "flisk-sh/chat",
