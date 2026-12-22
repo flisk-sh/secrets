@@ -4,13 +4,38 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { changedIds } from "./changed-ids.mjs";
 import { cloudflare, createRotator, validateConfig } from "./rotate.mjs";
-import { answerCheck, signingKey, withPublicKeys } from "./service-token.mjs";
+import { createPublicKey, verify } from "node:crypto";
 
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 const ACCOUNT = "a".repeat(32);
 const DAY = 86_400_000;
 const START = Date.parse("2026-12-21T09:23:00Z");
 const FIRST = "202612210923";
+/** The newest FS1_KEY_<time> of a Worker's secrets, as {kid, privateKey}. */
+const signingKey = (secrets) => {
+  const kid = Object.keys(secrets).filter((n) => /^FS1_KEY_\d{12}$/.test(n)).map((n) => n.slice(8)).sort().at(-1);
+  return kid && { kid, privateKey: secrets[`FS1_KEY_${kid}`] };
+};
+
+/** What a service does with a test call: 204 for a JWT signed with a public key it holds, else 401. */
+function answerCheck(request, { secrets, aud, now }) {
+  const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1] ?? "";
+  const [head, body, signature] = token.split(".");
+  try {
+    const header = JSON.parse(Buffer.from(head, "base64url"));
+    const claims = JSON.parse(Buffer.from(body, "base64url"));
+    const x = secrets[`FS1_PUB_${claims.iss.toUpperCase()}_${header.kid}`];
+    const key = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x }, format: "jwk" });
+    const ok =
+      header.alg === "EdDSA" && header.typ === "flisk-service+jwt" && claims.aud === aud && claims.scope === "check" && claims.why === "cleanup" &&
+      claims.act.sub === claims.iss && /^[a-z0-9-]+$/.test(claims.sub) && /^[A-Za-z0-9_-]{16,64}$/.test(claims.jti) &&
+      claims.exp > now && claims.exp - claims.iat <= 60 && verify(null, Buffer.from(`${head}.${body}`), key, Buffer.from(signature, "base64url"));
+    return new Response(null, { status: ok ? 204 : 401 });
+  } catch {
+    return new Response(null, { status: 401 });
+  }
+}
+
 const service = (name) => ({ worker: name, url: `https://${name}.example` });
 const entry = (over = {}) => ({ id: "ship-fs1", caller: "ship", worker: "flisk-ship", calls: [service("fleet")], ...over });
 
@@ -47,7 +72,7 @@ function world({ entries = [entry()] } = {}) {
     w.calls++;
     if (w.answer) return w.answer(w.calls);
     const { origin, hostname } = new URL(url);
-    return answerCheck(new Request(url, init), { callers: withPublicKeys({ ship: {}, bot: {} }, w.workers[hostname.split(".")[0]]), aud: origin, now: w.now / 1000 });
+    return answerCheck(new Request(url, init), { secrets: w.workers[hostname.split(".")[0]], aud: origin, now: w.now / 1000 });
   };
   const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], serviceKeys: entries };
   w.run = (options) =>

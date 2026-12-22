@@ -1,10 +1,32 @@
-// Makes and replaces the keys Flisk services sign their calls with (fs1, ADR-0033). One key pair per caller: the private
+// Makes and replaces the keys Flisk services sign their calls with (ADR-0033; the calls are standard JWTs, connectors ADR 0129). One key pair per caller: the private
 // half goes into the caller's Worker, the public half into every Worker it calls. Neither is stored here or logged.
 // The names of the Worker secrets end in the time the key was made, and are the only state:
 //
 //   the caller          FS1_KEY_<time>             it signs with the newest one
 //   the called service  FS1_PUB_<CALLER>_<time>    it accepts every one it has
-import { CHECK_PATH, signServiceToken } from "./service-token.mjs";
+import { randomUUID } from "node:crypto";
+
+/** The path fleet answers a test call on. The name is older than the JWTs. */
+const CHECK_PATH = "/fs1/check";
+const TOKEN_TYPE = "flisk-service+jwt";
+const TOKEN_SECONDS = 60;
+const base64url = (value) => Buffer.from(value).toString("base64url");
+
+/**
+ * One standard JWT (EdDSA) for a test call, as the services check it: flisk-sh/connectors worker/src/service-jwt.js. The
+ * rotator has no dependencies, so it signs with Node's own crypto. privateKey is PKCS#8 as base64url; now is unix seconds.
+ */
+export async function signCheckJwt({ iss, kid, aud, login }, privateKey, now) {
+  const iat = Math.floor(now);
+  const input = [
+    { alg: "EdDSA", typ: TOKEN_TYPE, kid },
+    { act: { sub: iss }, scope: "check", why: "cleanup", iss, sub: login, aud, iat, exp: iat + TOKEN_SECONDS, jti: randomUUID() },
+  ]
+    .map((part) => base64url(JSON.stringify(part)))
+    .join(".");
+  const key = await crypto.subtle.importKey("pkcs8", Buffer.from(privateKey, "base64url"), "Ed25519", false, ["sign"]);
+  return `${input}.${base64url(await crypto.subtle.sign("Ed25519", key, Buffer.from(input)))}`;
+}
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -129,10 +151,9 @@ async function proveKey(entry, service, { time, privateKey, now, wait, doFetch }
   let passes = 0;
   let last;
   for (let attempt = 1; attempt <= CHECK_TRIES; attempt++) {
-    const call = { iss: entry.caller, kid: time, aud: service.url, login: "flisk-rotator", action: "check", why: "cleanup" };
-    const token = await signServiceToken(call, privateKey, now() / 1000);
+    const token = await signCheckJwt({ iss: entry.caller, kid: time, aud: service.url, login: "flisk-rotator" }, privateKey, now() / 1000);
     last = await doFetch(service.url + CHECK_PATH, {
-      headers: { authorization: `Service ${token}`, "user-agent": "flisk-sh-rotator" },
+      headers: { authorization: `Bearer ${token}`, "user-agent": "flisk-sh-rotator" },
       redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     }).then((r) => r.status, (error) => error.name);

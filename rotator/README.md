@@ -105,7 +105,7 @@ GEL probes MCP servers that need a key ([ADR-0025](../docs/adr/0025-mcp-probe-ke
 
 ## Keys services sign with (`serviceKeys`)
 
-Flisk services prove who they are to each other with `fs1` tokens ([ADR-0033](../docs/adr/0033-service-keys-fs1.md)). For each caller, a run makes a key pair, sets the public half in every service it calls, tests it there at `/fs1/check`, and only then gives the caller the private half. It replaces the pair after `rotateAfterDays` and removes the old one `graceHours` later. If a step fails, the caller keeps its old key.
+Flisk services prove who they are to each other with standard JWTs (EdDSA; [ADR-0033](../docs/adr/0033-service-keys-fs1.md) for the keys, flisk-sh/connectors ADR 0129 for the token). For each caller, a run makes a key pair, sets the public half in every service it calls, tests it there at `/fs1/check` with a JWT, and only then gives the caller the private half. It replaces the pair after `rotateAfterDays` and removes the old one `graceHours` later. If a step fails, the caller keeps its old key.
 
 A key leaked? This replaces it and removes the old one at once:
 
@@ -115,7 +115,7 @@ gh workflow run rotate.yml -R flisk-sh/secrets -f only=ship-fs1 -f leaked=true
 
 Removing an entry here leaves its last public key in the called services. To cut a caller off for good, remove it from the called service's own list too (fleet: `src/service-callers.js`).
 
-`service-token.mjs` is a copy from flisk-sh/connectors; `node tools/sync-service-token.mjs` updates it, and CI fails when it differs.
+The rotator has no dependencies, so `signCheckJwt` in `service-keys.mjs` signs the test JWT with Node's own crypto. The services check it with `worker/src/service-jwt.js` in flisk-sh/connectors; the tests check the same claims.
 
 ## Commands
 
