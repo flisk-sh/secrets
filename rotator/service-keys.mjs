@@ -93,7 +93,7 @@ export async function rotateServiceKey(entry, { secrets, github, rotateAfterDays
   // A Worker lists its private keys by name. A GitHub secret has no time in its name and its value cannot be read, so for a
   // repository the newest public key stands for the private one, as long as both secrets exist; when one is missing there is none.
   const inGithub = entry.githubRepo ? (await github.has(entry.githubRepo, entry.githubSecrets.kid)) && (await github.has(entry.githubRepo, entry.githubSecrets.key)) : false;
-  const held = entry.githubRepo ? (inGithub ? [...new Set(services.flatMap((s) => s.has))].sort().slice(-1) : []) : times(await secrets.list(entry.worker), PRIVATE);
+  const held = entry.githubRepo ? (inGithub ? [newestOf(services.flatMap((s) => s.has))].filter(Boolean) : []) : times(await secrets.list(entry.worker), PRIVATE);
 
   const remove = async (worker, name, why) => {
     if (!dryRun) await secrets.remove(worker, name);
