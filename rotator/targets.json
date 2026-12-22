@@ -664,6 +664,17 @@
       ]
     },
     {
+      "id": "business-fs1",
+      "caller": "business",
+      "worker": "flisk-business",
+      "calls": [
+        {
+          "worker": "analytics",
+          "url": "https://analytics.flisk.si"
+        }
+      ]
+    },
+    {
       "id": "chat-e2e-fs1",
       "caller": "chat-e2e",
       "githubRepo": "flisk-sh/chat",
