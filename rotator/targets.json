@@ -664,6 +664,18 @@
         {
           "worker": "flisk-ship",
           "url": "https://ship.flisk.si"
+        },
+        {
+          "worker": "flisk-connectors",
+          "url": "https://connectors.flisk.si"
+        },
+        {
+          "worker": "flisk-chat",
+          "url": "https://chat.flisk.si"
+        },
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
         }
       ]
     },
