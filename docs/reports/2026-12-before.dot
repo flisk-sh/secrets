@@ -1,0 +1,12 @@
+// Drawn for 2026-12-secrets-maturity.md. Redraw: dot -Tsvg docs/reports/2026-12-before.dot -o docs/reports/2026-12-before.svg
+digraph before {
+  rankdir=LR; nodesep=0.25; ranksep=1.7; bgcolor="white"; pad=0.2; fontname="Helvetica"; fontsize=17; labelloc=t;
+  label=<<b>Before: shared secrets that never expire and work for any person</b><br/> >;
+  node [fontname="Helvetica", fontsize=15, shape=box, style="rounded,filled", fillcolor="white", color="#4a74c9", margin="0.16,0.1"];
+  edge [fontname="Helvetica", fontsize=13, color="#c0392b", fontcolor="#c0392b"];
+  person [label="A person", shape=ellipse, color="#7a7f87"];
+  ship; learn; chat; connectors; bot;
+  fleet [label=<<b>fleet</b><br/><font point-size="12">starts computers with<br/>the person's provider keys</font>>, fillcolor="#1f2a44", fontcolor="white", color="#1f2a44"];
+  person -> {ship learn chat connectors bot} [color="#7a7f87"];
+  ship -> fleet; learn -> fleet; chat -> fleet [label="  secret + \"I act for this login\"  \n "]; connectors -> fleet; bot -> fleet [label="  its own stored key  \n "];
+}

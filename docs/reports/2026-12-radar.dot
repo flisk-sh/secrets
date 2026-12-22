@@ -1,0 +1,20 @@
+// Drawn for 2026-12-secrets-maturity.md. Redraw: dot -Tsvg docs/reports/2026-12-radar.dot -o docs/reports/2026-12-radar.svg
+digraph radar {
+  rankdir=LR; nodesep=0.2; ranksep=0.35; bgcolor="white"; pad=0.2; fontname="Helvetica"; fontsize=17; labelloc=t;
+  label=<<b>Where secrets live, December 2026</b><br/><font point-size="13">Blue is Flisk. The levels and places are our own judgement, not a standard.</font><br/> >;
+  node [fontname="Helvetica", fontsize=14, shape=box, style="rounded,filled", fillcolor="white", color="#7a7f87", margin="0.14,0.09", width=2.3];
+  edge [style=invis];
+  l1 [label=<<b>1. Loose</b><br/><font point-size="12">in code, chat, reused</font>>, fillcolor="#fbe3e3", color="#c0392b"];
+  l2 [label=<<b>2. In settings</b><br/><font point-size="12">hand-made, rarely replaced</font>>, fillcolor="#fdf0dc", color="#c98a2b"];
+  l3 [label=<<b>3. Managed</b><br/><font point-size="12">stored safely, replaced by itself</font>>, fillcolor="#f4f6da", color="#9a9a3a"];
+  l4 [label=<<b>4. Short-lived</b><br/><font point-size="12">signed, narrow, minutes</font>>, fillcolor="#dff3e4", color="#3c8d53"];
+  l5 [label=<<b>5. No stored key</b><br/><font point-size="12">the platform proves who you are</font>>, fillcolor="#c9ebd2", color="#2b7040"];
+  l1 -> l2 -> l3 -> l4 -> l5;
+  p1 [label="Regular people:\nreused passwords"];
+  p2 [label="Most small apps\nand PHP sites: .env"]; p3 [label="Flisk: provider keys\npeople paste into fleet", fillcolor="#dbe6fb", color="#4a74c9"];  f2 [label="Flisk: inference keys\nbetween services", fillcolor="#dbe6fb", color="#4a74c9"];
+  p4 [label="Flisk: deploy tokens,\nevery 60 days", fillcolor="#dbe6fb", color="#4a74c9"]; w [label="Wikipedia:\nprivate Puppet repo"];
+  p5 [label="Flisk: calls to fleet\nand ship", fillcolor="#dbe6fb", color="#4a74c9"]; s [label="Shopify apps:\nexpiring tokens"];
+  p6 [label="Google inside:\nworkload certificates"]; v [label="Vercel, Google Cloud:\nOIDC, if you turn it on"];
+  {rank=same; l1; p1} {rank=same; l2; p2; p3; f2} {rank=same; l3; p4; w} {rank=same; l4; p5; s} {rank=same; l5; p6; v}
+  l1 -> p1; l2 -> p2 -> p3 -> f2; l3 -> p4 -> w; l4 -> p5 -> s; l5 -> p6 -> v;
+}

@@ -10,6 +10,10 @@ Goals: simple to understand and run, secure by default, cheap, usable by humans 
 
 **Does your repository need a Cloudflare token?** Follow [AGENTS.md](AGENTS.md). It is written for people and coding agents.
 
+## Where this is going
+
+[ROADMAP.md](ROADMAP.md) has the next steps. The [report of December 2026](docs/reports/2026-12-secrets-maturity.md) shows where we stand next to others.
+
 ## Status of the vault: design only, nothing is built
 
 The vault itself is 20 Architecture Decision Records and no code. ADR-0001, 0002, 0003, 0004, 0005, 0008, 0012, 0013, 0014, 0015, 0016 and 0018 are Accepted; the others are Proposed, and each names the open issue that blocks it (2026-12-21). The ADRs were written without internet access, so every reliance on a Cloudflare capability, limit or price was marked `[VERIFY]`; those checked on 2026-12-05 lost the tag, and the rest are marked `[UNVERIFIED: reason]` and must be checked before building. No certification or compliance is claimed, and there are no customers. The 13 contradictions between the ADRs are decided; their history and the open questions are in [docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md](docs/adr/CONFLICTS-AND-OPEN-QUESTIONS.md); read that before implementing anything.
@@ -53,7 +57,8 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0025](docs/adr/0025-mcp-probe-keys.md) | MCP probe keys | Proposed | One key per keyed MCP server, set in its Worker and copied to GEL as one map; made when missing, never rotated on a schedule. |
 | [0026](docs/adr/0026-discover-what-repositories-need.md) | Discover what repositories need | Proposed | Every run reads the public repos and onboards those whose writers can all push to flisk-sh/gel; no pull request per repository. |
 | [0032](docs/adr/0032-discover-private-repositories.md) | Discover private repositories | Proposed | Discovery also reads private repos and masks their names in the public logs; the rotator App needs Contents: read. |
-| [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Accepted | The rotator makes an fs1 key pair per calling service, sets both halves in the Workers, and replaces them |
+| [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Accepted | The rotator makes a key pair per calling service, sets both halves in the Workers, and replaces them |
+| [0034](docs/adr/0034-fewer-keys-before-a-vault.md) | Fewer keys for people before a vault | Proposed | Let people sign in instead of pasting keys first; the vault waits until somebody needs it. |
 
 ## License
 

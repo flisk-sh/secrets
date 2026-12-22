@@ -1,0 +1,15 @@
+// Drawn for 2026-12-secrets-maturity.md. Redraw: dot -Tsvg docs/reports/2026-12-after.dot -o docs/reports/2026-12-after.svg
+digraph after {
+  rankdir=LR; nodesep=0.25; ranksep=1.7; bgcolor="white"; pad=0.2; fontname="Helvetica"; fontsize=17; labelloc=t;
+  label=<<b>After: a signed note for one person, one action, 60 seconds</b><br/> >;
+  node [fontname="Helvetica", fontsize=15, shape=box, style="rounded,filled", fillcolor="white", color="#4a74c9", margin="0.16,0.1"];
+  edge [fontname="Helvetica", fontsize=13, color="#3c8d53", fontcolor="#3c8d53"];
+  person [label="A person", shape=ellipse, color="#7a7f87"];
+  ship; learn; chat; connectors; bot;
+  fleet [label=<<b>fleet</b><br/><font point-size="12">checks the signature<br/>and its caller list</font>>, fillcolor="#1f2a44", fontcolor="white", color="#1f2a44"];
+  rotator [label=<<b>rotator</b><br/><font point-size="12">new key pair every 60 days</font>>, fillcolor="#dff3e4", color="#3c8d53"];
+  person -> {ship learn chat connectors bot} [color="#7a7f87", label=""];
+  ship -> fleet; learn -> fleet; chat -> fleet [label="  signed JWT  \n "]; connectors -> fleet; bot -> fleet;
+  bot -> rotator [dir=back, style=dashed, label="  private key, one per service  \n "];
+  fleet -> rotator [dir=back, style=dashed, constraint=false, label="  public keys  "];
+}
