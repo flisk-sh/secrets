@@ -817,7 +817,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           };
           for (const entry of signers) {
             try {
-              await rotateServiceKey(entry, { secrets, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
+              await rotateServiceKey(entry, { secrets, github: { has: hasSecret, set: (repo, name, value) => runGh(["secret", "set", name, "--repo", repo], { input: value }) }, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
             } catch (error) {
               failed.push(entry.id);
               log(`${entry.id}: FAILED, ${error.message}`);

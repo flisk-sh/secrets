@@ -138,3 +138,7 @@ The first three need `CLOUDFLARE_PARENT_TOKEN` in the environment.
 ## What it does not do
 
 It does not rotate npm, Docker Hub, Discord or Apple credentials, or the two tokens it runs with. It checks and copies the GitHub token for Workers and the GitHub App's key, but cannot renew either. The GitHub token expires after a year at most; the daily run goes red when it does.
+
+## A key for a test in GitHub Actions
+
+A service key can go to a repository's Actions secrets instead of a Worker. Give the entry `githubRepo` (and `githubSecrets`: the names for the time and the private key) in place of `worker`. `chat-e2e-fs1` does this for chat's live end-to-end test: `E2E_FS1_KID` and `E2E_FS1_KEY` in flisk-sh/chat, public half on fleet as `FS1_PUB_CHAT_E2E_<time>`. A secret's value cannot be read, so the newest public key stands for the private one while both secrets exist. If the write to GitHub fails, the new public key is removed again. fleet lists `chat-e2e` as a caller of its own, limited to the test login.
