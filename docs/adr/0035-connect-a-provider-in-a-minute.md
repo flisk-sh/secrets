@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed (2026-12-22). Draft for the owner's review. No code until it is accepted. Follows [0034](0034-fewer-keys-before-a-vault.md).
+Accepted (2026-12-22, by the owner). Follows [0034](0034-fewer-keys-before-a-vault.md).
 
 ## In short
 
@@ -17,7 +17,7 @@ Fleet (fleet.flisk.si) starts agent computers at sandbox providers. A person bri
 
 We checked on 2026-12-22 whether a person could sign in instead: only 3 of 19 fleet providers can, and the clearest one, DigitalOcean, needs a card. That is [0034](0034-fewer-keys-before-a-vault.md) decision 3.
 
-## Decision (proposed)
+## Decision
 
 For each provider in fleet's cabinet:
 
@@ -31,7 +31,7 @@ Host gets the same box later, if the result is good.
 
 ## Options
 
-- **A. Easy pasting (proposed).** Small, helps every provider, changes no auth design.
+- **A. Easy pasting (chosen).** Small, helps every provider, changes no auth design.
 - **B. Flisk pays with a shared key.** Nothing to paste, but Flisk pays and must stop abuse. Not on the free plan.
 - **C. Wait for sign-in.** Most providers may never offer it.
 
