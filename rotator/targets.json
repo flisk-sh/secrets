@@ -638,8 +638,8 @@
       ]
     },
     {
-      "id": "console-fs1",
-      "caller": "console",
+      "id": "platform-fs1",
+      "caller": "platform",
       "worker": "flisk-platform",
       "calls": [
         {
