@@ -73,8 +73,9 @@ function writtenAt(runGh, where) {
 export function retireAll({ list, runGh, runsGh, now = Date.now(), dryRun = false, log = console.log }) {
   if (!list?.length) return [];
   const since = new Date(now - Math.max(...list.map((r) => r.days)) * DAY).toISOString().slice(0, 10);
-  const runs = JSON.parse(runsGh(["api", "--paginate", "--slurp", `repos/flisk-sh/secrets/actions/workflows/rotate.yml/runs?status=completed&created=>=${since}&per_page=100`]))
-    .flatMap((p) => p.workflow_runs ?? []).map((r) => ({ conclusion: r.conclusion, createdAt: Date.parse(r.created_at) }))
+  // Two fields of each run, one JSON object a line. A whole run is about 13 kB, and a busy week was too much to read.
+  const runs = runsGh(["api", "--paginate", "--jq", ".workflow_runs[] | {conclusion, created_at}", `repos/flisk-sh/secrets/actions/workflows/rotate.yml/runs?status=completed&created=>=${since}&per_page=100`])
+    .split("\n").filter(Boolean).map((line) => JSON.parse(line)).map((r) => ({ conclusion: r.conclusion, createdAt: Date.parse(r.created_at) }))
     // a run cancelled by the concurrency queue never ran; it says nothing about whether the App works
     .filter((r) => r.conclusion !== "cancelled" && r.conclusion !== "skipped");
   const done = [];
@@ -90,7 +91,8 @@ export function retireAll({ list, runGh, runsGh, now = Date.now(), dryRun = fals
   return done;
 }
 
-const gh = (token) => (args) => execFileSync("gh", args, { encoding: "utf8", env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "pipe"] });
+const gh = (token) => (args) => execFileSync("/usr/bin/gh", args, { // a fixed path, never one found through PATH
+  encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "pipe"] });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const list = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8")).retire ?? [];

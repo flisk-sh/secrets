@@ -38,7 +38,11 @@ test("retireAll deletes what is due, keeps the rest, ignores cancelled runs and 
     if (at === undefined) throw Object.assign(new Error("x"), { stderr: "HTTP 404" });
     return JSON.stringify({ name: args[1].split("/").pop(), updated_at: new Date(at).toISOString() });
   };
-  const runsGh = () => JSON.stringify([{ workflow_runs: [{ conclusion: "success", created_at: new Date(now - DAY).toISOString() }, { conclusion: "cancelled", created_at: new Date(now - 2 * DAY).toISOString() }] }]);
+  let asked;
+  const runsGh = (args) => {
+    asked = args;
+    return `${JSON.stringify({ conclusion: "success", created_at: new Date(now - DAY).toISOString() })}\n${JSON.stringify({ conclusion: "cancelled", created_at: new Date(now - 2 * DAY).toISOString() })}\n`;
+  };
   const list = [
     { id: "due", secret: "OLD", repo: "flisk-sh/gel", replaced_by: { secret: "NEW", repo: "flisk-sh/gel" }, days: 7 },
     { id: "young", secret: "OLD2", repo: "flisk-sh/secrets", environment: "rotation", replaced_by: { secret: "YOUNG", repo: "flisk-sh/secrets", environment: "rotation" }, days: 7 },
@@ -47,6 +51,9 @@ test("retireAll deletes what is due, keeps the rest, ignores cancelled runs and 
   const lines = [];
   assert.deepEqual(retireAll({ list, runGh, runsGh, now, log: (l) => lines.push(l) }), ["due"]);
   assert.ok(calls.includes("api -X DELETE repos/flisk-sh/gel/actions/secrets/OLD"));
+  assert.ok(asked.includes(".workflow_runs[] | {conclusion, created_at}"), "whole runs are too big to read");
+  const failed = (args) => `${runsGh(args)}${JSON.stringify({ conclusion: "failure", created_at: new Date(now - DAY).toISOString() })}\n`;
+  assert.deepEqual(retireAll({ list, runGh, runsGh: failed, now, log: () => {} }), [], "one failed run keeps every secret");
   assert.ok(!calls.some((c) => c.includes("DELETE") && c.includes("OLD2")));
   assert.match(lines.join("\n"), /young: keep OLD2 in flisk-sh\/secrets \(rotation\): its replacement is 2 of 7 days old/);
   assert.match(lines.join("\n"), /gone: keep MISSING in flisk-sh\/gel: already gone/);
