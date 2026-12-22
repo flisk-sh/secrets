@@ -206,9 +206,10 @@ test("plan changes no key", async () => {
   assert.match(w.logs.at(-1), /would make a new key for ship \(it has no key yet\)/);
 });
 
-test("targets.json lists the five callers of fleet, a merge runs a changed one, and bad entries are refused", () => {
+test("targets.json lists every caller, a merge runs a changed one, and bad entries are refused", () => {
   validateConfig(real);
-  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot"]);
+  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform"]);
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship"]);
   assert.deepEqual(changedIds({ serviceKeys: [entry()] }, { serviceKeys: [entry({ calls: [service("host")] })] }), ["ship-fs1"]);
   const bad = (serviceKeys) => () => validateConfig({ ...real, serviceKeys });
   assert.throws(bad([entry(), entry({ id: "again" })]), /caller "ship" is used twice/);

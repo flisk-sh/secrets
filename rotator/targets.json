@@ -636,6 +636,17 @@
           "url": "https://fleet.flisk.si"
         }
       ]
+    },
+    {
+      "id": "platform-fs1",
+      "caller": "platform",
+      "worker": "flisk-platform",
+      "calls": [
+        {
+          "worker": "flisk-ship",
+          "url": "https://ship.flisk.si"
+        }
+      ]
     }
   ],
   "discover": {
