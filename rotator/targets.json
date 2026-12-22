@@ -590,6 +590,10 @@
         {
           "worker": "fleet",
           "url": "https://fleet.flisk.si"
+        },
+        {
+          "worker": "analytics",
+          "url": "https://analytics.flisk.si"
         }
       ]
     },
