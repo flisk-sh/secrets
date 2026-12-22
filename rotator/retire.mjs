@@ -91,7 +91,8 @@ export function retireAll({ list, runGh, runsGh, now = Date.now(), dryRun = fals
   return done;
 }
 
-const gh = (token) => (args) => execFileSync("gh", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "pipe"] });
+const gh = (token) => (args) => execFileSync("/usr/bin/gh", args, { // a fixed path, never one found through PATH
+  encoding: "utf8", maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GH_TOKEN: token }, stdio: ["ignore", "pipe", "pipe"] });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const list = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8")).retire ?? [];
