@@ -680,6 +680,14 @@
         {
           "worker": "flisk-login",
           "url": "https://login.flisk.si"
+        },
+        {
+          "worker": "host",
+          "url": "https://host.flisk.si"
+        },
+        {
+          "worker": "flisk-inference",
+          "url": "https://inference.flisk.si"
         }
       ]
     },
