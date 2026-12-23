@@ -241,7 +241,7 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log, replaceChangedRights = false }) {
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
   validateConfig(given);
   // Discovery adds to this copy, never to the caller's object or to targets.json.
   const config = structuredClone(given);
@@ -355,10 +355,10 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     else if (force) reason = "--force";
     // A repository's first database, store or queue changes no file here, so only the token shows it (.github ADR-0005).
     const changed = !reason && current.policies ? await rightsChange(target, current) : "";
-    if (changed && replaceChangedRights) reason = "the rights changed";
+    if (changed) reason = `the rights changed: ${changed}`;
     // Old tokens stay for the grace period, so a deploy that already started can finish.
     const stale = !reason && age >= config.graceHours * HOUR ? own.filter((t) => t !== current) : [];
-    return { reason, stale, age, changed };
+    return { reason, stale, age };
   }
 
   async function verify(value) {
@@ -395,7 +395,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     const result = await createToken(target, config.expiresAfterDays * DAY);
     try {
       // If Cloudflare writes a new token's rights in another form than asked, the comparison would replace it again on every run.
-      if (reason === "the rights changed" && (!result.policies || (await rightsChange(target, result)))) throw new Error("the new token's rights do not compare as equal, so the old one stays");
+      if (reason.startsWith("the rights changed") && (!result.policies || (await rightsChange(target, result)))) throw new Error("the new token's rights do not compare as equal, so the old one stays");
       await verify(result.value);
       const where = target.environment ? ["--env", target.environment] : [];
       await runGh(["secret", "set", target.secret, "--repo", target.repo, ...where], { input: result.value });
@@ -719,7 +719,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         try {
           // First, so that a deploy started below already has it, and a repository that keeps its own token gets it too.
           if (target.private) await addAccountId(target, dryRun);
-          const { reason, stale, age, changed } = await decide(target, tokens, force);
+          const { reason, stale, age } = await decide(target, tokens, force);
           // A repository found by discovery that already has a secret made by hand keeps it: replacing it with a token
           // derived from its Wrangler config could break a deploy that needs more. Delete that secret to hand it over.
           if (target.discovered && reason === "no token from this tool exists yet") {
@@ -739,7 +739,6 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
               }
             }
           } else {
-            if (changed) log(`${target.id}: its token's rights differ from what it needs (${changed}); not replaced yet`);
             log(`${target.id}: ok, ${Math.floor(age / DAY)} days old, next in ${Math.ceil(config.rotateAfterDays - age / DAY)} days`);
           }
           for (const old of stale) {
