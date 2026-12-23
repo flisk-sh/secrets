@@ -241,7 +241,7 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log, replaceChangedRights = false }) {
   validateConfig(given);
   // Discovery adds to this copy, never to the caller's object or to targets.json.
   const config = structuredClone(given);
@@ -289,6 +289,20 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       out.push({ effect: "allow", permission_groups: picked[ZONE_SCOPE], resources: Object.fromEntries(zones.map((z) => [`${ZONE_SCOPE}.${z.id}`, "*"])) });
     }
     return out;
+  }
+
+  /** What policies allow, as one entry for each effect, permission and resource, so that order and extra fields do not count. */
+  const rights = (list) =>
+    new Set(list.flatMap((p) => p.permission_groups.flatMap((g) => Object.entries(p.resources).map(([resource, value]) => JSON.stringify([p.effect, g.id, resource, value])))));
+
+  /** How a token's rights differ from what its target needs now, in words that are safe to log; "" when they do not. */
+  async function rightsChange(target, token) {
+    const want = rights(await policies(target));
+    const have = rights(token.policies);
+    const only = (a, b) => [...a].filter((x) => !b.has(x));
+    const names = (list) => [...new Set(list.map((x) => groups.find((g) => g.id === JSON.parse(x)[1])?.name ?? "an unknown permission"))].join(", ");
+    const [missing, extra] = [only(want, have), only(have, want)];
+    return [missing.length && `missing ${names(missing)}`, extra.length && `not needed ${names(extra)}`].filter(Boolean).join("; ");
   }
 
   async function listTokens() {
@@ -339,9 +353,12 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     else if (writtenAt < Date.parse(current.issued_on) - 60_000) reason = "the last run made a token but did not store it";
     else if (age >= config.rotateAfterDays * DAY) reason = `the token is ${Math.floor(age / DAY)} days old`;
     else if (force) reason = "--force";
+    // A repository's first database, store or queue changes no file here, so only the token shows it (.github ADR-0005).
+    const changed = !reason && current.policies ? await rightsChange(target, current) : "";
+    if (changed && replaceChangedRights) reason = "the rights changed";
     // Old tokens stay for the grace period, so a deploy that already started can finish.
     const stale = !reason && age >= config.graceHours * HOUR ? own.filter((t) => t !== current) : [];
-    return { reason, stale, age };
+    return { reason, stale, age, changed };
   }
 
   async function verify(value) {
@@ -370,13 +387,15 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     return result;
   }
 
-  async function replace(target) {
+  async function replace(target, reason) {
     // Never where a person outside the maintainers could read it (ADR-0031).
     const unsafe = config.discover ? await unsafeToStore({ runGh, target, trustWritersOf: config.discover.trust_writers_of }) : "";
     if (unsafe) throw new Error(`the token was not stored: ${unsafe}`);
     const id = await accountOf();
     const result = await createToken(target, config.expiresAfterDays * DAY);
     try {
+      // If Cloudflare writes a new token's rights in another form than asked, the comparison would replace it again on every run.
+      if (reason === "the rights changed" && (!result.policies || (await rightsChange(target, result)))) throw new Error("the new token's rights do not compare as equal, so the old one stays");
       await verify(result.value);
       const where = target.environment ? ["--env", target.environment] : [];
       await runGh(["secret", "set", target.secret, "--repo", target.repo, ...where], { input: result.value });
@@ -700,7 +719,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         try {
           // First, so that a deploy started below already has it, and a repository that keeps its own token gets it too.
           if (target.private) await addAccountId(target, dryRun);
-          const { reason, stale, age } = await decide(target, tokens, force);
+          const { reason, stale, age, changed } = await decide(target, tokens, force);
           // A repository found by discovery that already has a secret made by hand keeps it: replacing it with a token
           // derived from its Wrangler config could break a deploy that needs more. Delete that secret to hand it over.
           if (target.discovered && reason === "no token from this tool exists yet") {
@@ -708,7 +727,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
             continue;
           }
           if (reason) {
-            if (!dryRun) await replace(target);
+            if (!dryRun) await replace(target, reason);
             log(`${target.id}: ${dryRun ? "would replace" : "replaced"} ${target.secret} in ${target.repo} (${reason})`);
             if (!dryRun) {
               try {
@@ -720,6 +739,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
               }
             }
           } else {
+            if (changed) log(`${target.id}: its token's rights differ from what it needs (${changed}); not replaced yet`);
             log(`${target.id}: ok, ${Math.floor(age / DAY)} days old, next in ${Math.ceil(config.rotateAfterDays - age / DAY)} days`);
           }
           for (const old of stale) {
