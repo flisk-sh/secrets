@@ -9,7 +9,7 @@ const ACCOUNT = "a".repeat(32);
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 
 /** A Cloudflare account and a GitHub secret store in memory, with one clock that the tests move. */
-function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github, values, replaceChangedRights, mangle } = {}) {
+function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github, values, mangle } = {}) {
   const state = { now: START, tokens: [], secrets: new Map(), logs: [], ghArgs: [], made: 0, workers: new Map() };
   const config = {
     rotateAfterDays: 60,
@@ -71,7 +71,7 @@ function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github
     state.secrets.set(`repos/${repo}/${env ? `environments/${env}` : "actions"}/secrets/${name}`, { value: input, at: state.now });
     return "";
   };
-  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async (ms) => { state.now += ms; }, log: (line) => state.logs.push(line), replaceChangedRights });
+  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async (ms) => { state.now += ms; }, log: (line) => state.logs.push(line) });
   return { state, run: (options) => rotator().run(options), check: () => rotator().check(), secret: () => state.secrets.get("repos/o/site/environments/prod/secrets/CF")?.value };
 }
 
@@ -112,33 +112,25 @@ const grow = async (w) => {
   w.state.now += DAY;
 };
 
-test("a token that lacks a right is only named, until replacing is switched on", async () => {
+test("a token that lacks a right is replaced once, and the log says which", async () => {
   const w = world();
   await grow(w);
   await w.run();
-  assert.equal(w.state.made, 1);
-  assert.ok(w.state.logs.includes("site: its token's rights differ from what it needs (missing Zone Read); not replaced yet"), w.state.logs.join("\n"));
-});
-
-test("switched on, a token that lacks a right is replaced once", async () => {
-  const w = world({ replaceChangedRights: true });
-  await grow(w);
-  await w.run();
   assert.equal(w.secret(), "SECRET-VALUE-2");
-  assert.ok(w.state.logs.some((l) => l.includes("(the rights changed)")));
+  assert.ok(w.state.logs.some((l) => l.includes("(the rights changed: missing Zone Read)")));
   await w.run();
   assert.equal(w.state.made, 2);
 });
 
 test("order and extra fields in Cloudflare's answer are no change", async () => {
-  const w = world({ replaceChangedRights: true, mangle: (p) => [...p].reverse().map((x, i) => ({ id: `p${i}`, ...x, permission_groups: x.permission_groups.map((g) => ({ ...g, name: "n", meta: {} })) })) });
+  const w = world({ mangle: (p) => [...p].reverse().map((x, i) => ({ id: `p${i}`, ...x, permission_groups: x.permission_groups.map((g) => ({ ...g, name: "n", meta: {} })) })) });
   await w.run();
   await w.run();
   assert.equal(w.state.made, 1);
 });
 
 test("rights that never compare as equal replace nothing: the run is red and the old token stays", async () => {
-  const other = world({ replaceChangedRights: true, mangle: (p) => p.map((x) => ({ ...x, resources: {} })) });
+  const other = world({ mangle: (p) => p.map((x) => ({ ...x, resources: {} })) });
   await other.run();
   await assert.rejects(other.run());
   assert.equal(other.secret(), "SECRET-VALUE-1");
