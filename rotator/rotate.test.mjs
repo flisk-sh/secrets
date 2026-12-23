@@ -9,7 +9,7 @@ const ACCOUNT = "a".repeat(32);
 const real = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 
 /** A Cloudflare account and a GitHub secret store in memory, with one clock that the tests move. */
-function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github, values } = {}) {
+function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github, values, replaceChangedRights, mangle } = {}) {
   const state = { now: START, tokens: [], secrets: new Map(), logs: [], ghArgs: [], made: 0, workers: new Map() };
   const config = {
     rotateAfterDays: 60,
@@ -45,6 +45,7 @@ function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github
     if (path.endsWith("/permission_groups")) return reply(groups);
     if (path === `/accounts/${ACCOUNT}/tokens` && method === "POST") {
       const token = { ...JSON.parse(body), id: `t${++state.made}`, value: `SECRET-VALUE-${state.made}`, status: "active", issued_on: new Date(state.now).toISOString() };
+      if (mangle) token.policies = mangle(token.policies);
       state.tokens.push(token);
       return reply(token);
     }
@@ -70,7 +71,7 @@ function world({ targets, breakVerify, breakGh, githubTokens, githubApps, github
     state.secrets.set(`repos/${repo}/${env ? `environments/${env}` : "actions"}/secrets/${name}`, { value: input, at: state.now });
     return "";
   };
-  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async (ms) => { state.now += ms; }, log: (line) => state.logs.push(line) });
+  const rotator = () => createRotator({ config, cf: cloudflare({ token: "parent", fetch }), runGh, githubTokens: values, githubFetch: github, now: () => state.now, wait: async (ms) => { state.now += ms; }, log: (line) => state.logs.push(line), replaceChangedRights });
   return { state, run: (options) => rotator().run(options), check: () => rotator().check(), secret: () => state.secrets.get("repos/o/site/environments/prod/secrets/CF")?.value };
 }
 
@@ -102,6 +103,46 @@ test("a token is kept until it is due, then replaced, and the old one goes after
   w.state.now += DAY / 2;
   await w.run();
   assert.deepEqual(w.state.tokens.map((t) => t.value), ["SECRET-VALUE-2"]);
+});
+
+// A repository that starts to need one more right: its target changes, as discovery would change it.
+const grow = async (w) => {
+  await w.run();
+  w.state.tokens[0].policies = w.state.tokens[0].policies.slice(0, 1);
+  w.state.now += DAY;
+};
+
+test("a token that lacks a right is only named, until replacing is switched on", async () => {
+  const w = world();
+  await grow(w);
+  await w.run();
+  assert.equal(w.state.made, 1);
+  assert.ok(w.state.logs.includes("site: its token's rights differ from what it needs (missing Zone Read); not replaced yet"), w.state.logs.join("\n"));
+});
+
+test("switched on, a token that lacks a right is replaced once", async () => {
+  const w = world({ replaceChangedRights: true });
+  await grow(w);
+  await w.run();
+  assert.equal(w.secret(), "SECRET-VALUE-2");
+  assert.ok(w.state.logs.some((l) => l.includes("(the rights changed)")));
+  await w.run();
+  assert.equal(w.state.made, 2);
+});
+
+test("order and extra fields in Cloudflare's answer are no change", async () => {
+  const w = world({ replaceChangedRights: true, mangle: (p) => [...p].reverse().map((x, i) => ({ id: `p${i}`, ...x, permission_groups: x.permission_groups.map((g) => ({ ...g, name: "n", meta: {} })) })) });
+  await w.run();
+  await w.run();
+  assert.equal(w.state.made, 1);
+});
+
+test("rights that never compare as equal replace nothing: the run is red and the old token stays", async () => {
+  const other = world({ replaceChangedRights: true, mangle: (p) => p.map((x) => ({ ...x, resources: {} })) });
+  await other.run();
+  await assert.rejects(other.run());
+  assert.equal(other.secret(), "SECRET-VALUE-1");
+  assert.deepEqual(other.state.tokens.map((t) => t.id), ["t1"]);
 });
 
 test("a secret that was deleted, or never stored, is made again", async () => {
