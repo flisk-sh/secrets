@@ -616,6 +616,10 @@
         {
           "worker": "fleet",
           "url": "https://fleet.flisk.si"
+        },
+        {
+          "worker": "flisk-platform",
+          "url": "https://platform.flisk.si"
         }
       ]
     },
@@ -699,6 +703,17 @@
         {
           "worker": "analytics",
           "url": "https://analytics.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "analytics-fs1",
+      "caller": "analytics",
+      "worker": "analytics",
+      "calls": [
+        {
+          "worker": "flisk-platform",
+          "url": "https://platform.flisk.si"
         }
       ]
     },
