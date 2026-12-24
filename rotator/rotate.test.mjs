@@ -266,6 +266,13 @@ test("targets.json is valid, and bad configs are refused", () => {
   assert.throws(() => validateConfig({ ...real, githubTokens: [{ ...token, workers: [] }] }), /list of Worker names/);
 });
 
+test("Traces reads the Workers' logs with a key that can do nothing else, and keeps its deploy token", () => {
+  // A repository with any target here is left out by discovery (discover.mjs), so its deploy token must be listed too.
+  const traces = real.targets.filter((t) => t.repo === "flisk-sh/traces");
+  assert.deepEqual(traces.map((t) => t.secret).sort(), ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_LOGS_TOKEN"]);
+  assert.deepEqual(traces.find((t) => t.secret === "CLOUDFLARE_LOGS_TOKEN").permissions, ["Workers Observability Read"]);
+});
+
 test("the schema, the code and the example in AGENTS.md agree", () => {
   const schema = JSON.parse(readFileSync(new URL("targets.schema.json", import.meta.url), "utf8"));
   const target = schema.properties.targets.items;
