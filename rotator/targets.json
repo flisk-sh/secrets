@@ -631,6 +631,10 @@
         {
           "worker": "fleet",
           "url": "https://fleet.flisk.si"
+        },
+        {
+          "worker": "flisk-platform",
+          "url": "https://platform.flisk.si"
         }
       ]
     },
