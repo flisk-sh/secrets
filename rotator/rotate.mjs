@@ -15,6 +15,7 @@
 // GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`, and
 // each entry of githubApps reads its App ID and private key from the variables named in app_id_secret and key_secret.
 // Each entry of mcpProbeKeys is made here: one key per MCP server, set in its Worker and, as one JSON map, in copy_to.
+// Each entry of providerKeys reads its management key from the variable named in `from` and makes the Workers' keys with it.
 // No token value is ever printed or passed as a command argument.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -23,6 +24,7 @@ import { pathToFileURL } from "node:url";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
+import { rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
 import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -40,7 +42,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "discover", "retire", "openPaths"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -135,6 +137,7 @@ export function validateConfig(config) {
     }
   }
   validateServiceKeys(config.serviceKeys ?? [], { problems, ids, unknown });
+  validateProviderKeys(config.providerKeys ?? [], { problems, ids, unknown });
   if (config.discover) {
     const d = config.discover;
     unknown(d, DISCOVER_KEYS, "discover");
@@ -425,6 +428,24 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     }
   }
 
+  /** Runs `work` with the secrets of our Workers, through a Cloudflare token that lives only for this call. */
+  async function withWorkerSecrets(label, work) {
+    const id = await accountOf();
+    const temporary = await createToken({ id: label, permissions: ["Workers Scripts Write"] }, HOUR);
+    try {
+      await verify(temporary.value);
+      const at = (worker, name = "") => `/accounts/${id}/workers/scripts/${worker}/secrets${name && `/${name}`}`;
+      return await work({
+        workers: async () => (await cf(`/accounts/${id}/workers/scripts`, { as: temporary.value })).result.map((x) => x.id),
+        list: async (worker) => (await cf(at(worker), { as: temporary.value })).result.map((x) => x.name),
+        set: (worker, name, text) => cf(at(worker), { method: "PUT", as: temporary.value, body: { name, text, type: "secret_text" } }),
+        remove: (worker, name) => cf(at(worker, name), { method: "DELETE", as: temporary.value }),
+      });
+    } finally {
+      await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`${label}: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+    }
+  }
+
   /** True when the Actions secret exists in the repository. */
   async function hasSecret(repo, name) {
     try {
@@ -673,6 +694,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (app) return [];
     if (config.mcpProbeKeys?.some((p) => p.id === only)) return [];
     if (config.serviceKeys?.some((k) => k.id === only)) return [];
+    if (config.providerKeys?.some((k) => k.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -824,29 +846,39 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       // The keys services sign their calls with (ADR-0033), all with one Cloudflare token that lives for this step.
       const signers = (config.serviceKeys ?? []).filter((k) => !only || k.id === only);
       if (signers.length) {
-        let temporary;
         try {
-          temporary = await createToken({ id: "service-keys", permissions: ["Workers Scripts Write"] }, HOUR);
-          await verify(temporary.value);
-          const at = (worker, name = "") => `/accounts/${id}/workers/scripts/${worker}/secrets${name && `/${name}`}`;
-          const secrets = {
-            list: async (worker) => (await cf(at(worker), { as: temporary.value })).result.map((x) => x.name),
-            set: (worker, name, text) => cf(at(worker), { method: "PUT", as: temporary.value, body: { name, text, type: "secret_text" } }),
-            remove: (worker, name) => cf(at(worker, name), { method: "DELETE", as: temporary.value }),
-          };
-          for (const entry of signers) {
-            try {
-              await rotateServiceKey(entry, { secrets, github: { has: hasSecret, set: (repo, name, value) => runGh(["secret", "set", name, "--repo", repo], { input: value }) }, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
-            } catch (error) {
-              failed.push(entry.id);
-              log(`${entry.id}: FAILED, ${error.message}`);
+          await withWorkerSecrets("service-keys", async (secrets) => {
+            for (const entry of signers) {
+              try {
+                await rotateServiceKey(entry, { secrets, github: { has: hasSecret, set: (repo, name, value) => runGh(["secret", "set", name, "--repo", repo], { input: value }) }, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
+              } catch (error) {
+                failed.push(entry.id);
+                log(`${entry.id}: FAILED, ${error.message}`);
+              }
             }
-          }
+          });
         } catch (error) {
           failed.push("service-keys");
           log(`service-keys: FAILED, ${error.message}`);
-        } finally {
-          if (temporary) await cf(`/accounts/${id}/tokens/${temporary.id}`, { method: "DELETE" }).catch(() => log(`service-keys: could not delete the temporary token ${temporary.id}; it expires within an hour`));
+        }
+      }
+      // Keys at outside providers that let a program make them (ADR-0036).
+      const providers = (config.providerKeys ?? []).filter((k) => !only || k.id === only);
+      for (const entry of providers) {
+        const key = githubTokens[entry.from];
+        if (!key) {
+          // Yellow, not red: nothing can be done before a person has made the management key once.
+          log(`::warning::${entry.id}: ${entry.from} is not set, so nothing replaces the keys of ${entry.copies.map((c) => c.worker).join(", ")}. Run rotator/openrouter.sh once.`);
+          continue;
+        }
+        try {
+          const failures = await withWorkerSecrets("provider-keys", (secrets) =>
+            rotateProviderKeys(entry, { key, secrets, rotateAfterDays: config.rotateAfterDays, expiresAfterDays: config.expiresAfterDays, graceHours: config.graceHours, warnDays: WARN_DAYS, force: force && only === entry.id, dryRun, now, wait, fetch: serviceFetch, log }),
+          );
+          if (failures.length) throw new Error(failures.join("; "));
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
       // Zone firewall rules must not stop the paths listed in openPaths before the Worker runs (ADR-0029).
@@ -872,7 +904,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         }
       }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }

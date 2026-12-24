@@ -108,6 +108,7 @@ jobs:
           GEL_APP_PRIVATE_KEY: ${{ secrets.GEL_APP_PRIVATE_KEY }}
           ROTATOR_APP_ID: ${{ secrets.ROTATOR_APP_ID }} # the github-app target rotator-app
           ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }} # providerKeys; see rotator/openrouter.sh
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
           LEAKED: ${{ inputs.leaked }}
