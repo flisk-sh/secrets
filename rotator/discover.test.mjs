@@ -91,6 +91,16 @@ const baseConfig = () =>
     discover: { org: "o", trust_writers_of: "o/gel", cloudflare_secret: "CLOUDFLARE_API_TOKEN", github_app: "app", probe_keys: { id: "probe", worker_secret: "PROBE_KEY" } },
   });
 
+test("a target for another secret does not end the deploy token of its repository; a disabled deploy target does", async () => {
+  const files = Object.fromEntries(["stats", "off"].map((n) => [`o/${n}`, { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "${n}"` }]));
+  const { runGh } = org({ repos: ["stats", "off"].map((n) => repo(n)), files });
+  const config = baseConfig();
+  config.targets.push({ id: "stats-usage", enabled: true, repo: "o/stats", secret: "CLOUDFLARE_ANALYTICS_TOKEN", permissions: ["Account Analytics Read"] });
+  config.targets.push({ id: "off", enabled: false, repo: "o/off", secret: "CLOUDFLARE_API_TOKEN", permissions: ["Workers Scripts Write"] });
+  const added = await discover({ config, runGh, zoneNames: ZONES, log: () => {}, home: "o/secrets" });
+  assert.deepEqual(added.targets.map((t) => [t.id, t.secret]), [["stats", "CLOUDFLARE_API_TOKEN"]]);
+});
+
 test("discovery onboards trusted repositories and nothing else", async () => {
   const files = {
     "o/new": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": ANALYTICS_TOML.replace("analytics", "new") },

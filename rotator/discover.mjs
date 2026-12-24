@@ -196,7 +196,8 @@ export async function discover({ config, runGh, zoneNames, log, mask = actionsMa
   });
 
   const added = { targets: [], copyTo: [], servers: [] };
-  const explicitRepos = new Set(config.targets.map((t) => t.repo.toLowerCase()));
+  // Only a target for the deploy token itself takes its place: with one for another secret (statistics, logs) the deploy token is still needed.
+  const explicitRepos = new Set(config.targets.filter((t) => t.secret === d.cloudflare_secret).map((t) => t.repo.toLowerCase()));
   const ids = new Set([...config.targets, ...(config.githubTokens ?? []), ...(config.githubApps ?? []), ...(config.mcpProbeKeys ?? [])].map((x) => x.id));
   const app = config.githubApps?.find((a) => a.id === d.github_app);
   const probe = config.mcpProbeKeys?.find((p) => p.id === d.probe_keys?.id);
