@@ -299,6 +299,15 @@
       ]
     },
     {
+      "id": "traces-logs",
+      "enabled": true,
+      "repo": "flisk-sh/traces",
+      "secret": "CLOUDFLARE_LOGS_TOKEN",
+      "permissions": [
+        "Workers Observability Read"
+      ]
+    },
+    {
       "id": "voto-worker-usage",
       "enabled": true,
       "repo": "flisk-sh/voto",
