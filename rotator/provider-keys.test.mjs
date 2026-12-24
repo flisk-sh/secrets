@@ -193,3 +193,13 @@ test("targets.json lists chat and inference, a merge that changes the entry runs
   assert.throws(bad({ copies: [] }), /at least one Worker/);
   assert.throws(bad({ copies: [{ worker: "a", secret: "K" }, { worker: "a", secret: "L" }] }), /lists the Worker a twice/);
 });
+
+test("a line break in an error from outside does not start a new line in the log", async () => {
+  const w = world();
+  w.fail = () => {
+    throw new Error("bad\n::error::forged");
+  };
+  await assert.rejects(w.run());
+  assert.match(w.logs.join("\n"), /bad ::error::forged/);
+  assert.ok(w.logs.every((l) => !/[\r\n]/.test(l)));
+});
