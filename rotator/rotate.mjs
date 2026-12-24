@@ -244,7 +244,9 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log = console.log }) {
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log: write = console.log }) {
+  // One call, one line: a line break inside an error from outside could otherwise forge an entry or a ::command:: of the run.
+  const log = (line) => write(String(line).replace(/[\r\n]+/g, " "));
   validateConfig(given);
   // Discovery adds to this copy, never to the caller's object or to targets.json.
   const config = structuredClone(given);

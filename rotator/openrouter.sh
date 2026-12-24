@@ -20,7 +20,7 @@ echo
 kind=$(printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -fsS --config - https://openrouter.ai/api/v1/key |
   node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>{const d=JSON.parse(s).data;console.log(d.is_management_key||d.is_provisioning_key?"management":"model")})') ||
   { echo "OpenRouter refuses this key."; exit 1; }
-[ "$kind" = management ] || { echo "That is an ordinary key. Make a management key on the page above."; exit 1; }
+[[ "$kind" == management ]] || { echo "That is an ordinary key. Make a management key on the page above."; exit 1; }
 
 printf '%s' "$key" | gh secret set OPENROUTER_MANAGEMENT_KEY --repo "$repo" --env rotation
 gh workflow run rotate.yml --repo "$repo" --ref main -f only=openrouter
