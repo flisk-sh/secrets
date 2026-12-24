@@ -517,6 +517,21 @@
       "zones": [
         "flisk.si"
       ]
+    },
+    {
+      "id": "connectors-mail-rules",
+      "enabled": true,
+      "repo": "flisk-sh/connectors",
+      "environment": "mail-rules",
+      "secret": "MAIL_RULES_TOKEN",
+      "permissions": [
+        "Email Routing Rules Write",
+        "Zone Read",
+        "D1 Write"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     }
   ],
   "githubApps": [
