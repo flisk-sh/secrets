@@ -634,6 +634,10 @@
         {
           "worker": "analytics",
           "url": "https://analytics.flisk.si"
+        },
+        {
+          "worker": "flisk-ship",
+          "url": "https://ship.flisk.si"
         }
       ]
     },
