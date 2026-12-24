@@ -119,6 +119,15 @@ test("discovery onboards trusted repositories and nothing else", async () => {
   assert.doesNotMatch(said, /o\/fork|o\/old/);
 });
 
+test("a target for another secret of a repository does not take its deploy token away", async () => {
+  const files = { "o/new": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": ANALYTICS_TOML.replace("analytics", "new") } };
+  const { runGh } = org({ repos: [repo("new")], files, writers: { "o/gel": ["admin", "dev"], "o/new": ["dev"] }, search: [] });
+  const config = baseConfig();
+  config.targets.push({ id: "new-mail", enabled: true, repo: "o/new", secret: "MAIL_RULES_TOKEN", permissions: ["Zone Read"] });
+  await discover({ config, runGh, zoneNames: ZONES, log: () => {}, home: "o/secrets" });
+  assert.deepEqual(config.targets.filter((t) => t.repo === "o/new").map((t) => t.secret), ["MAIL_RULES_TOKEN", "CLOUDFLARE_API_TOKEN"]);
+});
+
 test("a private repository is onboarded too, and its name is masked before any line can name it", async () => {
   const files = {
     "o/hush": { ".github/workflows/deploy.yml": deploy(), "wrangler.toml": `name = "hush-worker"` },
