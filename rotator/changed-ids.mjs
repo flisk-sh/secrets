@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const LISTS = ['targets', 'githubTokens', 'githubApps', 'mcpProbeKeys', 'serviceKeys'];
+const LISTS = ['targets', 'githubTokens', 'githubApps', 'mcpProbeKeys', 'serviceKeys', 'providerKeys'];
 
 export function changedIds(before, after) {
   const old = new Map();

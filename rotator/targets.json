@@ -718,6 +718,18 @@
       ]
     }
   ],
+  "providerKeys": [
+    {
+      "id": "openrouter",
+      "provider": "openrouter",
+      "from": "OPENROUTER_MANAGEMENT_KEY",
+      "monthlyLimitUsd": 1,
+      "copies": [
+        { "worker": "flisk-chat", "secret": "OPENROUTER_KEY" },
+        { "worker": "flisk-inference", "secret": "OPENROUTER_API_KEY" }
+      ]
+    }
+  ],
   "discover": {
     "org": "flisk-sh",
     "trust_writers_of": "flisk-sh/gel",
