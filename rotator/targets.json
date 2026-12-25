@@ -348,6 +348,25 @@
       ]
     },
     {
+      "id": "gel-firewall-gate",
+      "enabled": true,
+      "repo": "flisk-sh/gel",
+      "environment": "firewall-gate",
+      "secret": "CLOUDFLARE_GATE_TOKEN",
+      "permissions": [
+        "Account Analytics Read",
+        "Workers Scripts Read",
+        "Workers Routes Read",
+        "Zone Read",
+        "Analytics Read",
+        "Zone WAF Write"
+      ],
+      "zones": [
+        "flisk.si",
+        "flisk.sh"
+      ]
+    },
+    {
       "id": "gel-worker-usage",
       "enabled": true,
       "repo": "flisk-sh/gel",
