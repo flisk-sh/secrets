@@ -555,6 +555,57 @@
           }
         }
       }
+    },
+    "pageChecks": {
+      "type": "array",
+      "description": "A browser check (managed challenge) in front of pages a scraper walks. A rotate run puts it in with a one-hour token; enabled false takes it out (rotator/page-checks.mjs, ADR-0037).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "zone",
+          "host",
+          "pages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "description": "\"/watch\" is that address only, \"/watch/*\" is all below it. Never /mcp, /api, /auth or the whole site.",
+            "items": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "queries": {
+            "type": "array",
+            "description": "Parameters that make the front page a page to check, such as q for a search.",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+$"
+            }
+          },
+          "join": {
+            "type": "string",
+            "minLength": 1,
+            "description": "With all five free rules used: the start of the description of the managed challenge that the check joins."
+          }
+        }
+      }
     }
   }
 }

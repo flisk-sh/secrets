@@ -24,6 +24,7 @@ import { pathToFileURL } from "node:url";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
+import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
 import { rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
 import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
 
@@ -42,7 +43,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths", "pageChecks"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -151,6 +152,7 @@ export function validateConfig(config) {
     }
   }
   if (config.openPaths !== undefined) validateOpenPaths(config.openPaths, problems);
+  if (config.pageChecks !== undefined) validatePageChecks(config.pageChecks, problems);
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -697,6 +699,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (config.mcpProbeKeys?.some((p) => p.id === only)) return [];
     if (config.serviceKeys?.some((k) => k.id === only)) return [];
     if (config.providerKeys?.some((k) => k.id === only)) return [];
+    if (config.pageChecks?.some((e) => e.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -885,16 +888,18 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       }
       // Zone firewall rules must not stop the paths listed in openPaths before the Worker runs (ADR-0029).
       const open = (config.openPaths ?? []).filter((e) => !only || e.id === only);
-      for (const entry of open) {
+      // A browser check in front of the pages a scraper walks (ADR-0037).
+      const checks = (config.pageChecks ?? []).filter((e) => !only || e.id === only);
+      for (const [entry, enforce] of [...open.map((e) => [e, enforceOpenPaths]), ...checks.map((e) => [e, enforcePageCheck])]) {
         try {
           const id = await accountOf();
-          await enforceOpenPaths(entry, {
+          await enforce(entry, {
             cf,
             zone,
             log,
             dryRun,
             mint: async () => {
-              const t = await createToken({ id: entry.id, permissions: ["Zone WAF Write"], zones: entry.zones }, HOUR);
+              const t = await createToken({ id: entry.id, permissions: ["Zone WAF Write"], zones: entry.zones ?? [entry.zone] }, HOUR);
               await verify(t.value);
               return t;
             },
@@ -906,7 +911,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         }
       }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + open.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + open.length + checks.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }
