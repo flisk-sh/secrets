@@ -694,6 +694,10 @@
         {
           "worker": "fleet",
           "url": "https://fleet.flisk.si"
+        },
+        {
+          "worker": "flisk-jobs",
+          "url": "https://jobs.flisk.si"
         }
       ]
     },
