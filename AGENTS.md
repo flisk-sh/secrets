@@ -191,3 +191,9 @@ or challenge. Each rotate run turns such a rule off (ADR-0029). To keep one on p
 `pageChecks` in `rotator/targets.json` lists pages that get Cloudflare's browser check before a Worker runs (ADR-0037).
 Merging an entry puts it live at once. To undo one, set `"enabled": false`, never delete the entry first. Never list
 `/mcp`, `/api` or sign-in.
+
+## DNS records
+
+Do not ask a person to change a DNS record in Cloudflare. `dnsRecords` in `rotator/targets.json` lists text records, such
+as the DMARC record of flisk.si (ADR-0038). Change the entry by pull request: the merge puts it live, and each rotate run
+puts it back if somebody changes it by hand. Records that are not listed are never touched, and none is ever deleted.

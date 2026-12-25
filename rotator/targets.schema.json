@@ -606,6 +606,38 @@
           }
         }
       }
+    },
+    "dnsRecords": {
+      "type": "array",
+      "description": "DNS text records that are kept as written here. A rotate run compares each with a one-hour token and writes only a difference; it never deletes one (rotator/dns-records.mjs, ADR-0038).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "zone",
+          "name",
+          "content"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "The full name, such as _dmarc.flisk.si."
+          },
+          "content": {
+            "type": "string",
+            "pattern": "^v=[A-Za-z0-9]+[; ]",
+            "description": "The text without quotes. Its first tag, such as v=DMARC1, says which text record of the name it is."
+          }
+        }
+      }
     }
   }
 }

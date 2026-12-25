@@ -23,6 +23,7 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
+import { enforceDnsRecord, validateDnsRecords } from "./dns-records.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
 import { rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
@@ -43,7 +44,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths", "pageChecks"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths", "pageChecks", "dnsRecords"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -153,6 +154,7 @@ export function validateConfig(config) {
   }
   if (config.openPaths !== undefined) validateOpenPaths(config.openPaths, problems);
   if (config.pageChecks !== undefined) validatePageChecks(config.pageChecks, problems);
+  if (config.dnsRecords !== undefined) validateDnsRecords(config.dnsRecords, problems);
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -700,6 +702,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (config.serviceKeys?.some((k) => k.id === only)) return [];
     if (config.providerKeys?.some((k) => k.id === only)) return [];
     if (config.pageChecks?.some((e) => e.id === only)) return [];
+    if (config.dnsRecords?.some((e) => e.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -890,7 +893,10 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       const open = (config.openPaths ?? []).filter((e) => !only || e.id === only);
       // A browser check in front of the pages a scraper walks (ADR-0037).
       const checks = (config.pageChecks ?? []).filter((e) => !only || e.id === only);
-      for (const [entry, enforce] of [...open.map((e) => [e, enforceOpenPaths]), ...checks.map((e) => [e, enforcePageCheck])]) {
+      // DNS records that are written in targets.json (ADR-0038).
+      const records = (config.dnsRecords ?? []).filter((e) => !only || e.id === only);
+      const zoneRules = [...open.map((e) => [e, enforceOpenPaths, "Zone WAF Write"]), ...checks.map((e) => [e, enforcePageCheck, "Zone WAF Write"]), ...records.map((e) => [e, enforceDnsRecord, "DNS Write"])];
+      for (const [entry, enforce, permission] of zoneRules) {
         try {
           const id = await accountOf();
           await enforce(entry, {
@@ -899,7 +905,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
             log,
             dryRun,
             mint: async () => {
-              const t = await createToken({ id: entry.id, permissions: ["Zone WAF Write"], zones: entry.zones ?? [entry.zone] }, HOUR);
+              const t = await createToken({ id: entry.id, permissions: [permission], zones: entry.zones ?? [entry.zone] }, HOUR);
               await verify(t.value);
               return t;
             },
@@ -911,7 +917,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         }
       }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + open.length + checks.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + zoneRules.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }
