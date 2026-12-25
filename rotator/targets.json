@@ -923,5 +923,13 @@
       ],
       "join": "Challenge fake browsers"
     }
+  ],
+  "dnsRecords": [
+    {
+      "id": "flisk-si-dmarc",
+      "zone": "flisk.si",
+      "name": "_dmarc.flisk.si",
+      "content": "v=DMARC1; p=reject; rua=mailto:ce4a3bca438f451684dbb3796dec8971@dmarc-reports.cloudflare.net;"
+    }
   ]
 }

@@ -61,6 +61,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0034](docs/adr/0034-fewer-keys-before-a-vault.md) | Fewer keys for people before a vault | Proposed | Let people sign in instead of pasting keys first; the vault waits until somebody needs it. |
 | [0036](docs/adr/0036-provider-keys.md) | Keys at outside providers | Accepted | From one management key a year, the rotator makes, tests, stores and replaces every Worker's OpenRouter key. |
 | [0037](docs/adr/0037-page-checks.md) | Browser check for scraped pages | Proposed | `pageChecks` puts Cloudflare's browser check in front of pages a scraper walks, so they stop using the free request limit. |
+| [0038](docs/adr/0038-dns-records-in-code.md) | DNS records in code | Proposed | `dnsRecords` keeps listed DNS text records, first the DMARC record of flisk.si, as they are written in git. |
 
 ## License
 
