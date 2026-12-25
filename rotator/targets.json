@@ -638,6 +638,10 @@
         {
           "worker": "flisk-ship",
           "url": "https://ship.flisk.si"
+        },
+        {
+          "worker": "flisk-inference",
+          "url": "https://inference.flisk.si"
         }
       ]
     },
