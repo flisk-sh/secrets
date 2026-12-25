@@ -6,7 +6,9 @@ import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
 
 export const FLOOR = 5_000; // below this one Worker cannot use up the day
 export const FACTOR = 3; // against a quiet day of this Worker
-const DAY = 86_400_000;
+export const BUSY = 300; // requests in the last hour: fewer, and there is nothing left to stop
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /** A quiet day: the lower quartile of the days before, so a week with bad days in it still shows a jump. */
 export function quiet(days) {
@@ -14,10 +16,16 @@ export function quiet(days) {
   return s.length ? s[Math.floor((s.length - 1) / 4)] : 0;
 }
 
-/** Pure: does this Worker pass the line? Within a day the count only grows, so the check stays on until midnight UTC. */
-export const over = (today, before) => today >= FLOOR && today >= FACTOR * quiet(before);
+/**
+ * Pure: "on", "off", or "as it is" when the day passed the line but the last hour is quiet. Then a check that is on stays on,
+ * because it may be what keeps the hour quiet, and one that is off is not put in front of people after the jump is over.
+ */
+export function decide({ today, before, hour }) {
+  if (today < FLOOR || today < FACTOR * quiet(before)) return "off";
+  return hour >= BUSY ? "on" : "as it is";
+}
 
-/** Requests of each Worker today and on each of the seven days before: { worker: { today, before: [7 numbers] } }. */
+/** Requests of each Worker today, in the last hour and on each of the seven days before: { worker: { today, hour, before } }. */
 export async function readUsage({ token, account, workers, now, fetch = globalThis.fetch }) {
   const midnight = Date.parse(new Date(now).toISOString().slice(0, 10));
   const query = `query($a:String!,$w:[String!],$from:Time!,$to:Time!){viewer{accounts(filter:{accountTag:$a}){r:workersInvocationsAdaptive(limit:1000,filter:{scriptName_in:$w,datetime_geq:$from,datetime_lt:$to}){sum{requests} dimensions{scriptName}}}}}`;
@@ -36,9 +44,10 @@ export async function readUsage({ token, account, workers, now, fetch = globalTh
     return Object.fromEntries(workers.map((w) => [w, rows.filter((r) => r.dimensions.scriptName === w).reduce((a, r) => a + r.sum.requests, 0)]));
   };
   const today = await read(midnight, now);
+  const hour = await read(now - HOUR, now);
   const before = [];
   for (let i = 1; i <= 7; i++) before.push(await read(midnight - i * DAY, midnight - (i - 1) * DAY));
-  return Object.fromEntries(workers.map((w) => [w, { today: today[w], before: before.map((d) => d[w]) }]));
+  return Object.fromEntries(workers.map((w) => [w, { today: today[w], hour: hour[w], before: before.map((d) => d[w]) }]));
 }
 
 /**
@@ -53,12 +62,12 @@ export async function runBrakes(brakes, { cf, zone, mint, drop, usage, log = con
   try {
     const counts = await usage(token);
     for (const { worker, report, ...entry } of brakes) {
-      const { today, before } = counts[worker];
-      const on = entry.enabled !== false && over(today, before);
-      log(`${entry.id}: ${worker} has ${today} requests today, a quiet day is ${quiet(before)}: the check ${report ? "would be" : "is to be"} ${on ? "on" : "off"}`);
-      if (report) continue;
+      const { today, hour, before } = counts[worker];
+      const state = entry.enabled === false ? "off" : decide({ today, before, hour });
+      log(`${entry.id}: ${worker} has ${today} requests today and ${hour} in the last hour, a quiet day is ${quiet(before)}: the check ${report ? "would be" : "is to be"} ${state}`);
+      if (report || state === "as it is") continue;
       try {
-        await enforcePageCheck({ ...entry, enabled: on }, { cf, zone, log, dryRun, mint: async () => token, drop: async () => {} });
+        await enforcePageCheck({ ...entry, enabled: state === "on" }, { cf, zone, log, dryRun, mint: async () => token, drop: async () => {} });
       } catch (error) {
         failed.push(entry.id);
         log(`${entry.id}: FAILED, ${error.message}`);

@@ -927,7 +927,6 @@
   "brakes": [
     {
       "id": "videos-brake",
-      "report": true,
       "worker": "flisk-videos",
       "zone": "flisk.si",
       "host": "videos.flisk.si",

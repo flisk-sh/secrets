@@ -17,10 +17,11 @@ Accepted (2026-12-25, by the owner: "Yes, merge 153 and build the brake"). Exten
 
 1. `brakes` in `rotator/targets.json` lists the sites. An entry has a Worker to count and the pages to check. The rules of ADR-0037 hold here too, so `/mcp`, `/api`, sign-in and the home page cannot be listed.
 2. One run makes one token that lasts at most an hour, for reading the counts and editing that zone's rules, and deletes it at the end. No new key is stored.
-3. Within a day a count only grows, so the check stays on until midnight and goes away in the first run after it. It comes back only when the count passes the line again.
-4. Without numbers nothing changes, and the run fails.
-5. The first site is videos.flisk.si. `/watch/vimeo/…`, the hand-picked films that search engines may list, is left out, and bots that Cloudflare can verify are let through everywhere.
-6. The log is public, so only Workers of public repositories may be listed.
+3. The check turns on only while the site is still busy: at least 300 requests in the last hour. Once on, it stays on until midnight, because a quiet hour may be its own work. The first run after midnight takes it away, and it comes back only when the count passes the line again.
+4. Replayed on the counts of 2026-12-18 to 25, the line is passed on the three days with a scraper (Dec 23, 24 and 25) and on no other. On Dec 25 that is before 05:00 UTC.
+5. Without numbers nothing changes, and the run fails.
+6. The first site is videos.flisk.si. `/watch/vimeo/…`, the hand-picked films that search engines may list, is left out, and bots that Cloudflare can verify are let through everywhere.
+7. The log is public, so only Workers of public repositories may be listed.
 
 ## Alternatives
 

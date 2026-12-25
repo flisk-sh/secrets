@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { over, quiet, readUsage, runBrakes, validateBrakes } from "./brake.mjs";
+import { decide, quiet, readUsage, runBrakes, validateBrakes } from "./brake.mjs";
 import { blocksPath } from "./open-paths.mjs";
 import { clauseOf } from "./page-checks.mjs";
 
@@ -19,20 +19,21 @@ function world(rules = []) {
     if (method === "DELETE") rules.splice(rules.findIndex((r) => r.id === id), 1);
     return { result: { id: "rs", rules: structuredClone(rules) } };
   };
-  const deps = (today) => ({
+  const deps = (today, hour = 2000) => ({
     cf, zone: async () => ({ id: "z1" }), drop: async () => { dropped++; }, log: (l) => logs.push(l),
     mint: async (permissions, zones) => { minted.push({ permissions, zones }); return { id: "t", value: "tmp" }; },
-    usage: async () => ({ "flisk-videos": { today, before: WEEK } }),
+    usage: async () => ({ "flisk-videos": { today, hour, before: WEEK } }),
   });
   return { rules, minted, logs, deps, sent: () => sent, dropped: () => dropped };
 }
 
 test("the line is 5,000 requests and three quiet days, and days with a scraper do not raise it", () => {
   assert.equal(quiet(WEEK), 950);
-  assert.equal(over(4999, WEEK), false);
-  assert.equal(over(5000, WEEK), true);
-  assert.equal(over(5000, [2000, 2000, 2000]), false, "a busy Worker that is always busy");
-  assert.equal(over(6000, []), true);
+  const hour = 2000;
+  assert.equal(decide({ today: 4999, before: WEEK, hour }), "off");
+  assert.equal(decide({ today: 5000, before: WEEK, hour }), "on");
+  assert.equal(decide({ today: 5000, before: [2000, 2000, 2000], hour }), "off", "a Worker that is always busy");
+  assert.equal(decide({ today: 6000, before: [], hour }), "on");
 });
 
 test("it turns the check on past the line, leaves it on, and takes it away on the new day", async () => {
@@ -41,12 +42,19 @@ test("it turns the check on past the line, leaves it on, and takes it away on th
   assert.equal(w.sent(), 0);
   await runBrakes([brake], w.deps(5200));
   assert.deepEqual(w.rules.map((r) => [r.description, r.action, r.enabled]), [["Page check: videos-brake", "managed_challenge", true]]);
-  await runBrakes([brake], w.deps(5400));
+  await runBrakes([brake], w.deps(5400, 3)); // quiet, because the check works
   assert.equal(w.sent(), 1);
+  assert.equal(w.rules.length, 1);
   await runBrakes([brake], w.deps(12));
   assert.deepEqual(w.rules, []);
   assert.equal(w.dropped(), 4, "each run deletes its token");
   assert.deepEqual(w.minted[0], { permissions: ["Account Analytics Read", "Zone WAF Write"], zones: ["flisk.si"] });
+});
+
+test("a jump that is over puts no check in front of people", async () => {
+  const w = world();
+  await runBrakes([brake], w.deps(67000, 12));
+  assert.equal(w.sent(), 0);
 });
 
 test("enabled false takes the check away also while the Worker is over the line", async () => {
@@ -80,10 +88,10 @@ test("the counts are of UTC days, and an error never shows the account", async (
   };
   const args = { token: "t", account: "ACCOUNT", workers: ["a", "b"], now: Date.parse("2026-12-26T00:20:00Z") };
   const got = await readUsage({ ...args, fetch });
-  assert.deepEqual(got.b, { today: 0, before: Array(7).fill(0) });
+  assert.deepEqual(got.b, { today: 0, hour: 0, before: Array(7).fill(0) });
   assert.equal(got.a.today, 10);
   assert.equal(asked[0], "2026-12-26T00:00:00.000Z 2026-12-26T00:20:00.000Z");
-  assert.equal(asked[7], "2026-12-19T00:00:00.000Z 2026-12-20T00:00:00.000Z");
+  assert.equal(asked[8], "2026-12-19T00:00:00.000Z 2026-12-20T00:00:00.000Z");
   await assert.rejects(readUsage({ ...args, fetch: async () => Response.json({ errors: [{ message: "ACCOUNT refused" }] }) }), (e) => !e.message.includes("ACCOUNT"));
 });
 
