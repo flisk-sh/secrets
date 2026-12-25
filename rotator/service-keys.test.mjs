@@ -223,7 +223,7 @@ test("plan changes no key", async () => {
 test("targets.json lists every caller, a merge runs a changed one, and bad entries are refused", () => {
   validateConfig(real);
   assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "chat-e2e"]);
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship"]);
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference", "analytics", "fleet"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "account").calls.map((c) => c.worker), ["flisk-platform", "flisk-ship", "flisk-connectors", "flisk-chat", "fleet", "flisk-login", "host", "flisk-inference"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "business").calls.map((c) => c.worker), ["analytics"]);
   // Ship and Analytics list and add a person's projects at the platform (flisk-sh/connectors ADR 0151).
