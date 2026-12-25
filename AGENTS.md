@@ -191,3 +191,6 @@ or challenge. Each rotate run turns such a rule off (ADR-0029). To keep one on p
 `pageChecks` in `rotator/targets.json` lists pages that get Cloudflare's browser check before a Worker runs (ADR-0037).
 Merging an entry puts it live at once. To undo one, set `"enabled": false`, never delete the entry first. Never list
 `/mcp`, `/api` or sign-in.
+
+`brakes` in the same file turns such a check on by itself when a site's Worker jumps, and off at 00:00 UTC (ADR-0038,
+`.github/workflows/brake.yml`). The log is public: list only Workers of public repositories.

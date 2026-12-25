@@ -21,6 +21,7 @@ import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { readUsage, runBrakes, validateBrakes } from "./brake.mjs";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
@@ -43,7 +44,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths", "pageChecks"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "discover", "retire", "openPaths", "pageChecks", "brakes"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -153,6 +154,7 @@ export function validateConfig(config) {
   }
   if (config.openPaths !== undefined) validateOpenPaths(config.openPaths, problems);
   if (config.pageChecks !== undefined) validatePageChecks(config.pageChecks, problems);
+  if (config.brakes !== undefined) validateBrakes(config.brakes, problems, config.pageChecks);
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -246,7 +248,7 @@ export function gh(args, { input } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, now = Date.now, wait = sleep, log: write = console.log }) {
+export function createRotator({ config: given, cf, runGh = gh, accountId, githubTokens = {}, githubFetch = fetch, serviceFetch = fetch, usage = readUsage, now = Date.now, wait = sleep, log: write = console.log }) {
   // One call, one line: a line break inside an error from outside could otherwise forge an entry or a ::command:: of the run.
   const log = (line) => write(String(line).replace(/[\r\n]+/g, " "));
   validateConfig(given);
@@ -707,6 +709,24 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
   }
 
   return {
+    /** A run of its own every 15 minutes: a browser check on a site that jumps, until the day ends (ADR-0038). */
+    async brake({ dryRun = false } = {}) {
+      const brakes = config.brakes ?? [];
+      const id = await accountOf();
+      await runBrakes(brakes, {
+        cf,
+        zone,
+        log,
+        dryRun,
+        usage: (t) => usage({ token: t.value, account: id, workers: [...new Set(brakes.map((b) => b.worker))], now: now() }),
+        mint: async (permissions, zones) => {
+          const t = await createToken({ id: "brake", permissions, zones }, HOUR);
+          await verify(t.value);
+          return t;
+        },
+        drop: (t) => cf(`/accounts/${id}/tokens/${t.id}`, { method: "DELETE" }).catch(() => log(`brake: could not delete the temporary token ${t.id}; it expires within an hour`)),
+      });
+    },
     async check() {
       await cf(`/accounts/${await accountOf()}/tokens/verify`);
       for (const target of config.targets) await policies(target);
@@ -918,14 +938,15 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
 
 async function main([command, ...flags]) {
   const only = flags.includes("--only") ? flags[flags.indexOf("--only") + 1] : undefined;
-  if (!["check", "plan", "run"].includes(command) || (flags.includes("--only") && !only)) {
-    throw new Error("Usage: rotate.mjs check | plan | run [--only <id>] [--force] [--leaked]");
+  if (!["check", "plan", "run", "brake"].includes(command) || (flags.includes("--only") && !only)) {
+    throw new Error("Usage: rotate.mjs check | plan | run [--only <id>] [--force] [--leaked] | brake [--dry-run]");
   }
   const token = process.env.CLOUDFLARE_PARENT_TOKEN;
   if (!token) throw new Error("CLOUDFLARE_PARENT_TOKEN is not set. Run rotator/setup.sh once.");
   const config = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
   const rotator = createRotator({ config, cf: cloudflare({ token }), accountId: process.env.CLOUDFLARE_ACCOUNT_ID, githubTokens: process.env });
   if (command === "check") await rotator.check();
+  else if (command === "brake") await rotator.brake({ dryRun: flags.includes("--dry-run") });
   else await rotator.run({ only, force: flags.includes("--force"), leaked: flags.includes("--leaked"), dryRun: command === "plan" });
 }
 

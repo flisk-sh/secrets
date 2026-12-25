@@ -1,0 +1,45 @@
+# The brake (ADR-0038): every 15 minutes, does one site use up the free Worker requests that all Flisk sites share? Then its
+# pages get Cloudflare's browser check until 00:00 UTC. What it covers: `brakes` in rotator/targets.json.
+# It never runs for a pull request: the parent token lives in the "rotation" environment, which only main can use.
+# Kill switches: "enabled": false on an entry takes the check away; the repository variable BRAKE_PAUSE=1 stops all changes.
+name: Brake
+
+on:
+  schedule:
+    - cron: "8,23,38,53 * * * *"
+  push:
+    branches: [main]
+    paths: [rotator/targets.json, rotator/brake.mjs, rotator/page-checks.mjs, .github/workflows/brake.yml]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what it would do
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brake # two runs at once could both add the rule
+  cancel-in-progress: false
+
+jobs:
+  brake:
+    if: vars.BRAKE_PAUSE != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: rotation
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Turn the checks on or off
+        env:
+          CLOUDFLARE_PARENT_TOKEN: ${{ secrets.CLOUDFLARE_PARENT_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: node rotator/rotate.mjs brake $DRY_RUN

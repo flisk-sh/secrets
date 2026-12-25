@@ -606,6 +606,67 @@
           }
         }
       }
+    },
+    "brakes": {
+      "type": "array",
+      "description": "A browser check that turns on by itself when a Worker jumps, and off at 00:00 UTC (rotator/brake.mjs, ADR-0038).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "worker",
+          "zone",
+          "host",
+          "pages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "description": "\"/watch\" is that address only, \"/watch/*\" is all below it. Never /mcp, /api, /auth or the whole site.",
+            "items": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "queries": {
+            "type": "array",
+            "description": "Parameters that make the front page a page to check, such as q for a search.",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+$"
+            }
+          },
+          "join": {
+            "type": "string",
+            "minLength": 1,
+            "description": "With all five free rules used: the start of the description of the managed challenge that the check joins."
+          },
+          "worker": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$",
+            "description": "The Worker whose requests are counted. This log is public: name only Workers of public repositories."
+          },
+          "report": {
+            "type": "boolean",
+            "description": "true: only say in the log what it would do."
+          }
+        }
+      }
     }
   }
 }

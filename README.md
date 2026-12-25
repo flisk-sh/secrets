@@ -60,7 +60,8 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Accepted | The rotator makes a key pair per calling service, sets both halves in the Workers, and replaces them |
 | [0034](docs/adr/0034-fewer-keys-before-a-vault.md) | Fewer keys for people before a vault | Proposed | Let people sign in instead of pasting keys first; the vault waits until somebody needs it. |
 | [0036](docs/adr/0036-provider-keys.md) | Keys at outside providers | Accepted | From one management key a year, the rotator makes, tests, stores and replaces every Worker's OpenRouter key. |
-| [0037](docs/adr/0037-page-checks.md) | Browser check for scraped pages | Proposed | `pageChecks` puts Cloudflare's browser check in front of pages a scraper walks, so they stop using the free request limit. |
+| [0037](docs/adr/0037-page-checks.md) | Browser check for scraped pages | Accepted | `pageChecks` puts Cloudflare's browser check in front of pages a scraper walks, so they stop using the free request limit. |
+| [0038](docs/adr/0038-the-brake.md) | The brake | Accepted | A site whose Worker suddenly takes too many of the shared free requests gets a browser check until 00:00 UTC. |
 
 ## License
 

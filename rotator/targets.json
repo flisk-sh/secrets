@@ -923,5 +923,25 @@
       ],
       "join": "Challenge fake browsers"
     }
+  ],
+  "brakes": [
+    {
+      "id": "videos-brake",
+      "report": true,
+      "worker": "flisk-videos",
+      "zone": "flisk.si",
+      "host": "videos.flisk.si",
+      "pages": [
+        "/watch",
+        "/watch/peertube/*",
+        "/watch/archive/*",
+        "/watch/youtube/*",
+        "/search/*"
+      ],
+      "queries": [
+        "q"
+      ],
+      "join": "Challenge fake browsers"
+    }
   ]
 }

@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed. Accepting it is the owner's choice: merging it puts the check live. Extends [0029](0029-keep-paths-open-through-the-zone-firewall.md).
+Accepted (2026-12-25, by the owner: "Yes, merge 153 and build the brake"). Extends [0029](0029-keep-paths-open-through-the-zone-firewall.md).
 
 ## In short
 
