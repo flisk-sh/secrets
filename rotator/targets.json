@@ -890,5 +890,20 @@
         "Challenge fake browsers (HTTP/1.1), file scanners, Meta AI crawler (any IP, 2026-12-16)"
       ]
     }
+  ],
+  "pageChecks": [
+    {
+      "id": "videos-pages",
+      "zone": "flisk.si",
+      "host": "videos.flisk.si",
+      "pages": [
+        "/watch",
+        "/search"
+      ],
+      "queries": [
+        "q"
+      ],
+      "join": "Challenge fake browsers"
+    }
   ]
 }

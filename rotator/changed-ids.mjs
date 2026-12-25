@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const LISTS = ['targets', 'githubTokens', 'githubApps', 'mcpProbeKeys', 'serviceKeys', 'providerKeys'];
+const LISTS = ['targets', 'githubTokens', 'githubApps', 'mcpProbeKeys', 'serviceKeys', 'providerKeys', 'pageChecks'];
 
 export function changedIds(before, after) {
   const old = new Map();
@@ -12,7 +12,7 @@ export function changedIds(before, after) {
   const out = [];
   for (const list of LISTS) {
     for (const e of after?.[list] ?? []) {
-      if (e.enabled === false) continue;
+      if (e.enabled === false && list !== 'pageChecks') continue; // a check that is turned off has a rule to remove
       if (old.get(`${list}/${e.id}`) !== JSON.stringify(e)) out.push(e.id);
     }
   }

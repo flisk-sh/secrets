@@ -185,3 +185,9 @@ App has worked for `days` days in a row (ADR-0027). Never delete one by hand and
 
 `openPaths` in `rotator/targets.json` lists paths (today `/mcp` on flisk.si) that no Cloudflare custom rule may block
 or challenge. Each rotate run turns such a rule off (ADR-0029). To keep one on purpose, put `[keep]` in its description.
+
+## A browser check in front of scraped pages
+
+`pageChecks` in `rotator/targets.json` lists pages that get Cloudflare's browser check before a Worker runs (ADR-0037).
+Merging an entry puts it live at once. To undo one, set `"enabled": false`, never delete the entry first. Never list
+`/mcp`, `/api` or sign-in.
