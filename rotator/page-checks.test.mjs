@@ -6,7 +6,7 @@ import { changedIds } from "./changed-ids.mjs";
 import { clauseOf, enforcePageCheck, joined, parted, validatePageChecks } from "./page-checks.mjs";
 import { createRotator, validateConfig } from "./rotate.mjs";
 
-const entry = { id: "videos-pages", zone: "flisk.si", host: "videos.flisk.si", pages: ["/watch", "/search"], queries: ["q"], join: "Challenge fake" };
+const entry = { id: "videos-pages", zone: "flisk.si", host: "videos.flisk.si", pages: ["/watch", "/search/*"], queries: ["q"], join: "Challenge fake" };
 const clause = clauseOf(entry);
 const old = () => ({ id: "r5", description: "Challenge fake browsers (HTTP/1.1)", action: "managed_challenge", enabled: true, expression: 'a eq "b" or c eq "d"' });
 const filler = (n) => Array.from({ length: n }, (_, i) => ({ id: `f${i}`, description: `rule ${i}`, action: "block", enabled: true, expression: "x" }));
@@ -29,10 +29,9 @@ function zoneWith(rules, { deaf = false } = {}) {
   return { rules, calls, logs, dropped: () => dropped, deps: { cf, zone: async () => ({ id: "z1" }), mint: async () => ({ id: "t", value: "tmp" }), drop: async () => { dropped++; }, log: (l) => logs.push(l) } };
 }
 
-test("the rule names the pages, leaves known bots and /mcp alone, and does not take in /watched.js", () => {
+test("the rule names the pages, leaves known bots and /mcp alone, and takes in what is below a page only when it says so", () => {
   assert.match(clause, /^\(http\.host eq "videos\.flisk\.si" and http\.request\.method eq "GET" and not cf\.client\.bot and \(/);
-  assert.ok(clause.includes('http.request.uri.path eq "/watch" or starts_with(http.request.uri.path, "/watch/")'));
-  assert.ok(!clause.includes('starts_with(http.request.uri.path, "/watch")'));
+  assert.ok(clause.includes('(http.request.uri.path eq "/watch" or starts_with(http.request.uri.path, "/search/") or ('));
   assert.equal(blocksPath({ action: "managed_challenge", expression: clause }, ["/mcp"]), false);
 });
 
@@ -79,11 +78,12 @@ test("a dry run changes nothing", async () => {
 test("entries are validated: never the whole site, /mcp, /api or sign-in", () => {
   const problems = (e) => { const p = []; validatePageChecks([{ ...entry, ...e }], p); return p.length; };
   assert.equal(problems({}), 0);
-  for (const pages of [["/"], ["/mcp"], ["/api/search"], ["/auth/x"], ["/watch/"], []]) assert.equal(problems({ pages }), 1, String(pages));
+  for (const pages of [["/"], ["/mcp"], ["/api/search"], ["/auth/x"], ["/watch/"], ["/*"], ["/mcp/*"], ["/api/*"], ["/watch*"], []]) assert.equal(problems({ pages }), 1, String(pages));
   assert.equal(problems({ host: "videos.example.com" }), 1);
   const real = JSON.parse(readFileSync(new URL("./targets.json", import.meta.url), "utf8"));
   validateConfig(real);
-  assert.deepEqual(real.pageChecks.map((e) => e.host), ["videos.flisk.si"]);
+  // Film pages stay open to link previews and search engines: only the old addresses are checked.
+  assert.deepEqual(real.pageChecks.map((e) => [e.host, e.pages, e.queries]), [["videos.flisk.si", ["/watch"], ["q"]]]);
 });
 
 test("a merge that adds a check or turns it off runs it at once", () => {

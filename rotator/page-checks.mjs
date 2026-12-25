@@ -8,9 +8,9 @@ export const MAX_RULES = 5; // custom rules in one zone on the free plan
 export const MAX_EXPRESSION = 4096;
 const NEVER = ["/", "/mcp", "/api", "/auth", "/.well-known"]; // machines and sign-in go here: they cannot pass a check
 
-/** Pure: the part of a rule for one entry. A page is itself and all below it, so "/watch" does not take in /watched.js. */
+/** Pure: the part of a rule for one entry. "/watch" is that address only, "/watch/*" is all below it. */
 export function clauseOf({ host, pages, queries = [] }) {
-  const page = pages.map((p) => `http.request.uri.path eq "${p}" or starts_with(http.request.uri.path, "${p}/")`);
+  const page = pages.map((p) => (p.endsWith("/*") ? `starts_with(http.request.uri.path, "${p.slice(0, -1)}")` : `http.request.uri.path eq "${p}"`));
   const query = queries.map((q) => `(http.request.uri.path eq "/" and http.request.uri.query contains "${q}=")`);
   return `(http.host eq "${host}" and http.request.method eq "GET" and not cf.client.bot and (${[...page, ...query].join(" or ")}))`;
 }
@@ -83,7 +83,7 @@ export function validatePageChecks(list, problems) {
     ids.add(e.id);
     if (e.enabled !== undefined && typeof e.enabled !== "boolean") bad("needs enabled as true or false");
     if (!/^[a-z0-9.-]+$/.test(e.host ?? "") || !(e.host === e.zone || e.host.endsWith(`.${e.zone}`))) bad("needs a host in its zone");
-    if (!Array.isArray(e.pages) || !e.pages.length || e.pages.some((p) => !/^\/[a-z0-9/-]+$/.test(p) || p.endsWith("/") || NEVER.some((n) => p === n || (n !== "/" && p.startsWith(`${n}/`))))) bad(`needs pages such as "/watch", and none of ${NEVER.join(" ")}`);
+    if (!Array.isArray(e.pages) || !e.pages.length || e.pages.some((p) => !/^\/[a-z0-9-]+(\/[a-z0-9-]+)*(\/\*)?$/.test(p) || NEVER.some((n) => p === n || (n !== "/" && p.startsWith(`${n}/`))))) bad(`needs pages such as "/watch" or "/watch/*", and none of ${NEVER.join(" ")}`);
     if (e.queries !== undefined && (!Array.isArray(e.queries) || e.queries.some((q) => !/^[a-z]+$/.test(q)))) bad("needs queries as parameter names");
     if (e.join !== undefined && (typeof e.join !== "string" || !e.join)) bad("needs join as the start of a rule's description");
   }

@@ -585,7 +585,7 @@
           "pages": {
             "type": "array",
             "minItems": 1,
-            "description": "Each page and all below it. Never /mcp, /api, /auth or the whole site.",
+            "description": "\"/watch\" is that address only, \"/watch/*\" is all below it. Never /mcp, /api, /auth or the whole site.",
             "items": {
               "type": "string",
               "pattern": "^/"

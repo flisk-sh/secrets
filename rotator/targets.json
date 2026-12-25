@@ -893,12 +893,11 @@
   ],
   "pageChecks": [
     {
-      "id": "videos-pages",
+      "id": "videos-old-addresses",
       "zone": "flisk.si",
       "host": "videos.flisk.si",
       "pages": [
-        "/watch",
-        "/search"
+        "/watch"
       ],
       "queries": [
         "q"
