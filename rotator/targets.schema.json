@@ -486,6 +486,31 @@
         }
       }
     },
+    "workerApps": {
+      "type": "array",
+      "description": "GitHub Apps that people outside flisk-sh install and one Worker signs in with (rotator/worker-apps.mjs, ADR-0040). rotator/setup-app.sh makes them; each run checks them and gives the Worker what it lacks.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "from", "proof", "worker", "secrets", "permissions"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "from": { "type": "string", "pattern": "^(?!GITHUB_)[A-Z][A-Z0-9_]*$", "description": "The start of the names in the rotation environment: PROJECTS_APP means PROJECTS_APP_SLUG and so on. rotate.yml must pass them." },
+          "proof": { "enum": ["client_secret", "private_key"], "description": "What the Worker proves itself with. The other one is thrown away when the App is made." },
+          "worker": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "secrets": {
+            "type": "object",
+            "description": "The Worker's name for each value: slug, client_id and client_secret, or slug, id and private_key.",
+            "additionalProperties": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
+          },
+          "permissions": {
+            "type": "object",
+            "description": "Exactly what the App may do. One more or one less turns the run red, and nothing is copied.",
+            "additionalProperties": { "enum": ["read", "write"] }
+          }
+        }
+      }
+    },
     "providerKeys": {
       "type": "array",
       "description": "Keys at an outside provider that lets a program make keys (rotator/provider-keys.mjs, ADR-0036). Every Worker or repository in copies gets a key of its own, replaced on the same schedule as the Cloudflare tokens.",
@@ -643,7 +668,7 @@
     },
     "secretCopies": {
       "type": "array",
-      "description": "Organization secrets copied into one environment of a repository that people outside the maintainers can write to (rotator/secret-copies.mjs, ADR-0040). lock.mjs limits the environment and the default branch first.",
+      "description": "Organization secrets copied into one environment of a repository that people outside the maintainers can write to (rotator/secret-copies.mjs, ADR-0041). lock.mjs limits the environment and the default branch first.",
       "items": {
         "type": "object",
         "additionalProperties": false,

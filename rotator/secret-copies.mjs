@@ -1,5 +1,5 @@
 // Copies an organization secret into one environment of a repository that people outside the maintainers can write to
-// (`secretCopies` in targets.json, ADR-0040). grants.mjs refuses such a repository, because an organization secret can be
+// (`secretCopies` in targets.json, ADR-0041). grants.mjs refuses such a repository, because an organization secret can be
 // read from any branch there. An environment that only the default branch can use keeps it from them; lock.mjs makes and
 // limits that environment, and the default branch, before this runs. The value goes to `gh` on stdin and is never printed.
 import { unsafeToStore } from "./lock.mjs";

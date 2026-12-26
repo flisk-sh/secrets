@@ -1,4 +1,4 @@
-# 0040. A repository others can write to gets an organization secret only in a limited environment
+# 0041. A repository others can write to gets an organization secret only in a limited environment
 
 - Date: 2026-12-26
 

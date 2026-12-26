@@ -64,7 +64,7 @@ After that:
 GEL writes to every flisk-sh repository: it opens fix pull requests and merges them. It does that as the GitHub App `flisk-gel`, not with a personal token ([ADR-0024](../docs/adr/0024-github-app-for-gel-writes.md)). An owner of the organization makes the App once:
 
 ```bash
-./rotator/setup-app.sh
+./rotator/setup-app.sh gel rotator
 ```
 
 It makes two Apps, one after the other. For each, it opens a page that sends GitHub the App's manifest (name, permissions, no webhook, private), saves the App ID and private key in the `rotation` environment, and opens the page to install it on all repositories:
@@ -88,6 +88,26 @@ A `copy_to` item is `"owner/name"` (repository secrets) or `{ "repo": "owner/nam
 
 The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has to be granted per repository.
 
+## The GitHub Apps people install (`workerApps`)
+
+Two Apps are for people outside flisk-sh ([ADR-0040](../docs/adr/0040-apps-people-install.md)). An owner of the organization makes both with one command and presses "Create GitHub App" twice:
+
+```bash
+./rotator/setup-app.sh projects ship
+```
+
+| App | What it is for | Worker | Saved here |
+| --- | --- | --- | --- |
+| `Flisk Projects` | Chat saves a person's change to their repository, as a pull request | `flisk-connectors` | `PROJECTS_APP_SLUG`, `PROJECTS_APP_CLIENT_ID`, `PROJECTS_APP_CLIENT_SECRET` |
+| `Flisk Ship` | Ship reads a person's private repository. It cannot change it | `flisk-ship` | `SHIP_APP_SLUG`, `SHIP_APP_ID`, `SHIP_APP_PRIVATE_KEY` |
+
+The script saves the values and starts the rotate run. That run, and every run after it, asks GitHub whether the values work and whether the App's permissions are exactly the ones in `targets.json`, then gives the Worker what it lacks. With `-f only=ship-app` it copies everything again. Until an App is made, the run only says so.
+
+GitHub has no API that replaces these keys. If one leaks:
+
+- **Flisk Projects**: delete the App on GitHub, which ends every sign-in made with it. Delete its three secrets here (`gh secret delete <name> -R flisk-sh/secrets --env rotation`), run `./rotator/setup-app.sh projects`, then `gh workflow run rotate.yml -R flisk-sh/secrets -f only=projects-app`. People connect GitHub again.
+- **Flisk Ship**: make a new private key on the App's page and delete the old one there. Save the downloaded file with `gh secret set SHIP_APP_PRIVATE_KEY -R flisk-sh/secrets --env rotation < <the file>`, run the workflow with `-f only=ship-app`, and delete the file.
+
 ## Discovery (`discover`)
 
 Every run reads the public repositories of the organization and adds, in memory, the deploy targets, `gel-app` copies and probe servers they need ([ADR-0026](../docs/adr/0026-discover-what-repositories-need.md); the rules are in [AGENTS.md](../AGENTS.md)). `targets.json` is never rewritten, and what is written there wins. The run logs each repository it adds or skips, and why. It names no people. A repository with a hand-made `CLOUDFLARE_API_TOKEN` keeps it.
@@ -100,7 +120,7 @@ checks this, and the rotator stores no token where it is not so. `node rotator/l
 repository lacks what.
 
 An organization secret in `secretCopies` follows the same rule: the lock step limits its environment, then the run
-copies the secret there ([ADR-0040](../docs/adr/0040-organization-secret-in-an-environment.md)). It is written on every
+copies the secret there ([ADR-0041](../docs/adr/0041-organization-secret-in-an-environment.md)). It is written on every
 run, so a replaced secret reaches the copy.
 
 ## Probe keys for MCP servers (`mcpProbeKeys`)

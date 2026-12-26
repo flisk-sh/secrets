@@ -14,6 +14,7 @@
 // Environment: CLOUDFLARE_PARENT_TOKEN (required), CLOUDFLARE_ACCOUNT_ID (optional: read from the zones when unset), and
 // GH_TOKEN or a `gh auth login` session. Each entry of githubTokens reads its token from the variable named in `from`, and
 // each entry of githubApps reads its App ID and private key from the variables named in app_id_secret and key_secret.
+// Each entry of workerApps reads an App's values from the variables that start with its `from`, for one Worker.
 // Each entry of mcpProbeKeys is made here: one key per MCP server, set in its Worker and, as one JSON map, in copy_to.
 // Each entry of providerKeys reads its management key from the variable named in `from` and makes the Workers' keys with it.
 // Each entry of secretCopies reads its value from the variable named in `from` and copies it to an environment.
@@ -31,6 +32,7 @@ import { enforceZoneSetting, validateZoneSettings } from "./zone-settings.mjs";
 import { placeOf, rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
 import { copySecret, validateSecretCopies } from "./secret-copies.mjs";
 import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
+import { giveWorkerApp, validateWorkerApps } from "./worker-apps.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
 const HOUR = 3_600_000;
@@ -47,7 +49,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "workerApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -144,6 +146,7 @@ export function validateConfig(config) {
   validateServiceKeys(config.serviceKeys ?? [], { problems, ids, unknown });
   validateProviderKeys(config.providerKeys ?? [], { problems, ids, unknown });
   if (config.secretCopies !== undefined) validateSecretCopies(config.secretCopies, { problems, ids, unknown, trusted: Boolean(config.discover?.trust_writers_of) });
+  validateWorkerApps(config.workerApps ?? [], { problems, ids, unknown });
   if (config.discover) {
     const d = config.discover;
     unknown(d, DISCOVER_KEYS, "discover");
@@ -705,6 +708,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     const app = config.githubApps?.find((a) => a.id === only);
     if (app && !app.enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
     if (app) return [];
+    if (config.workerApps?.some((a) => a.id === only)) return [];
     if (config.mcpProbeKeys?.some((p) => p.id === only)) return [];
     if (config.serviceKeys?.some((k) => k.id === only)) return [];
     if (config.providerKeys?.some((k) => k.id === only)) return [];
@@ -830,6 +834,16 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
+      // The Apps that people install and a Worker signs in with (ADR-0040).
+      const workerApps = (config.workerApps ?? []).filter((a) => !only || a.id === only);
+      for (const entry of workerApps) {
+        try {
+          await giveWorkerApp(entry, { values: githubTokens, appJwt, withSecrets: (work) => withWorkerSecrets(entry.id, work), fetch: githubFetch, copyAll: only === entry.id, dryRun, now, log });
+        } catch (error) {
+          failed.push(entry.id);
+          log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
       // Probe keys are never replaced on a schedule (ADR-0025): a key only opens the handshake and tools/list, and a
       // replacement would leave GEL and the Worker with different keys for a while. They are made when a copy is missing,
       // or when a run names the entry and forces it.
@@ -898,7 +912,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           log(`${entry.id}: FAILED, ${error.message}`);
         }
       }
-      // Organization secrets a repository may only read from a limited environment (ADR-0040).
+      // Organization secrets a repository may only read from a limited environment (ADR-0041).
       const copies = (config.secretCopies ?? []).filter((e) => !only || e.id === only);
       for (const entry of copies) {
         const value = githubTokens[entry.from];
@@ -944,7 +958,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         }
       }
       if (deploys.length) failed.push(...(await proveDeploys(deploys)));
-      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + probes.length + signers.length + providers.length + copies.length + zoneRules.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
+      if (failed.length) throw new Error(`${failed.length} of ${targets.length + picked.length + apps.length + workerApps.length + probes.length + signers.length + providers.length + copies.length + zoneRules.length + (config.discover ? 1 : 0)} targets failed: ${failed.join(", ")}`);
     },
   };
 }
