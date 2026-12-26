@@ -576,6 +576,23 @@
       "zones": [
         "flisk.si"
       ]
+    },
+    {
+      "id": "bot",
+      "enabled": true,
+      "repo": "flisk-sh/bot",
+      "secret": "CLOUDFLARE_API_TOKEN",
+      "permissions": [
+        "Workers Scripts Write",
+        "Account Settings Read",
+        "D1 Write",
+        "Workers Routes Write",
+        "Zone Read",
+        "Email Routing Rules Write"
+      ],
+      "zones": [
+        "flisk.si"
+      ]
     }
   ],
   "githubApps": [
@@ -838,6 +855,15 @@
       "monthlyLimitUsd": 1,
       "copies": [
         { "githubRepo": "flisk-sh/chat", "secret": "CODE_EVAL_OPENROUTER_KEY" }
+      ]
+    },
+    {
+      "id": "openrouter-agents",
+      "provider": "openrouter",
+      "from": "OPENROUTER_MANAGEMENT_KEY",
+      "monthlyLimitUsd": 1,
+      "copies": [
+        { "worker": "flisk-bot", "secret": "AGENT_OPENROUTER_KEY" }
       ]
     }
   ],

@@ -30,6 +30,8 @@ The key was made by hand and pasted into the Worker. Cloudflare never gives a se
 
 9. **A test can have a key too** (2026-12-26, the owner chose "Yes, for the test only"). A copy may name a repository instead of a Worker; its key becomes an Actions secret there. These copies have an entry of their own, `openrouter-tests`, so a change for a test does not replace the keys of live Workers. The first is chat's test of code changes, which a person starts by hand.
 
+10. **The Flisk agents share one key** (proposed 2026-12-26). They live in one Worker, `flisk-bot`, so the entry `openrouter-agents` has one copy, whatever the number of agents ([bot ADR 0001](https://github.com/flisk-sh/bot/blob/main/docs/adr/0001-agents-with-a-mailbox.md)). It has an entry of its own for the same reason as the tests. No agent gets an OpenRouter account: the terms forbid several accounts for one user to get around limits.
+
 ## Considered options
 
 - **Paste a new key by hand.** This is what failed.
