@@ -199,3 +199,9 @@ Merging an entry puts it live at once. To undo one, set `"enabled": false`, neve
 Do not ask a person to change a DNS record in Cloudflare. `dnsRecords` in `rotator/targets.json` lists text records, such
 as the DMARC record of flisk.si (ADR-0038). Change the entry by pull request: the merge puts it live, and each rotate run
 puts it back if somebody changes it by hand. Records that are not listed are never touched, and none is ever deleted.
+
+## Zone settings
+
+Do not ask a person to click a setting in Cloudflare. `zoneSettings` in `rotator/targets.json` lists settings of a zone,
+such as "Always Use HTTPS" of flisk.si (ADR-0039). The merge puts a change live. To undo one, change its value; do not
+delete the entry. A new kind of setting needs a line in `rotator/zone-settings.mjs` and a reason in an ADR.

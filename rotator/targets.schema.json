@@ -640,6 +640,40 @@
           }
         }
       }
+    },
+    "zoneSettings": {
+      "type": "array",
+      "description": "Cloudflare zone settings that are kept as written here. A rotate run compares each with a one-hour token and writes only a difference (rotator/zone-settings.mjs, ADR-0039).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "zone",
+          "setting",
+          "value"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "zone": {
+            "type": "string"
+          },
+          "setting": {
+            "enum": [
+              "always_use_https"
+            ]
+          },
+          "value": {
+            "enum": [
+              "on",
+              "off"
+            ]
+          }
+        }
+      }
     }
   }
 }
