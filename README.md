@@ -62,6 +62,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0036](docs/adr/0036-provider-keys.md) | Keys at outside providers | Accepted | From one management key a year, the rotator makes, tests, stores and replaces every Worker's OpenRouter key. |
 | [0037](docs/adr/0037-page-checks.md) | Browser check for scraped pages | Proposed | `pageChecks` puts Cloudflare's browser check in front of pages a scraper walks, so they stop using the free request limit. |
 | [0038](docs/adr/0038-dns-records-in-code.md) | DNS records in code | Proposed | `dnsRecords` keeps listed DNS text records, first the DMARC record of flisk.si, as they are written in git. |
+| [0039](docs/adr/0039-zone-settings-in-code.md) | Zone settings in code | Proposed | `zoneSettings` keeps listed Cloudflare zone settings, first "Always Use HTTPS" of flisk.si, as they are written in git. |
 
 ## License
 

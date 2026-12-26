@@ -966,5 +966,13 @@
       "name": "_dmarc.flisk.si",
       "content": "v=DMARC1; p=reject; rua=mailto:ce4a3bca438f451684dbb3796dec8971@dmarc-reports.cloudflare.net;"
     }
+  ],
+  "zoneSettings": [
+    {
+      "id": "flisk-si-https",
+      "zone": "flisk.si",
+      "setting": "always_use_https",
+      "value": "on"
+    }
   ]
 }
