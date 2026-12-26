@@ -63,6 +63,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0037](docs/adr/0037-page-checks.md) | Browser check for scraped pages | Proposed | `pageChecks` puts Cloudflare's browser check in front of pages a scraper walks, so they stop using the free request limit. |
 | [0038](docs/adr/0038-dns-records-in-code.md) | DNS records in code | Proposed | `dnsRecords` keeps listed DNS text records, first the DMARC record of flisk.si, as they are written in git. |
 | [0039](docs/adr/0039-zone-settings-in-code.md) | Zone settings in code | Proposed | `zoneSettings` keeps listed Cloudflare zone settings, first "Always Use HTTPS" of flisk.si, as they are written in git. |
+| [0040](docs/adr/0040-organization-secret-in-an-environment.md) | Organization secret in an environment | Proposed | `secretCopies` gives a repository that others can write to an organization secret, only in an environment its default branch can use. First: the npm token of flisk-export. |
 
 ## License
 

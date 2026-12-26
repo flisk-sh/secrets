@@ -150,6 +150,8 @@ Do not paste a key into GEL. Read `GEL_PROBE_KEY` in your Worker's code and depl
 
 Nothing to ask for. Merge the workflow that reads `secrets.NAME` to your default branch: within three hours the rotator adds your repository to that secret ([`rotator/grants.mjs`](rotator/grants.mjs)). It does so only for a public repository, not a fork or archived, where everyone who can push can also push to flisk-sh/gel. It only adds access.
 
+When others can write to your repository, it gets the secret in an environment that only its default branch can use ([ADR-0040](docs/adr/0040-organization-secret-in-an-environment.md)). Add the repository and the environment to `secretCopies` in `rotator/targets.json` by pull request, and name that environment in the job. The merge also limits merging there to maintainers, so say that in the pull request. Start the workflow on the default branch, not on a tag, and never run code from another branch or a tag in the job that reads the secret.
+
 ## What you can rely on
 
 - The secret is replaced every 60 days under the same name. Read it at deploy time; never copy it to another place.

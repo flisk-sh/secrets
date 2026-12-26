@@ -109,6 +109,7 @@ jobs:
           ROTATOR_APP_ID: ${{ secrets.ROTATOR_APP_ID }} # the github-app target rotator-app
           ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }} # providerKeys; see rotator/openrouter.sh
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }} # secretCopies; an organization secret, granted by grants.mjs below
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
           LEAKED: ${{ inputs.leaked }}
