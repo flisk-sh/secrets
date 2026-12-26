@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed. Extends [0024](0024-github-app-for-gel-writes.md) and [0040](0040-apps-people-install.md).
+Accepted (2026-12-26, by the owner). Extends [0024](0024-github-app-for-gel-writes.md) and [0040](0040-apps-people-install.md).
 
 ## In short
 
