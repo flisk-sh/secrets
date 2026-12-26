@@ -108,6 +108,12 @@ jobs:
           GEL_APP_PRIVATE_KEY: ${{ secrets.GEL_APP_PRIVATE_KEY }}
           ROTATOR_APP_ID: ${{ secrets.ROTATOR_APP_ID }} # the github-app target rotator-app
           ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          PROJECTS_APP_CLIENT_ID: ${{ secrets.PROJECTS_APP_CLIENT_ID }} # workerApps; see rotator/setup-app.sh
+          PROJECTS_APP_CLIENT_SECRET: ${{ secrets.PROJECTS_APP_CLIENT_SECRET }}
+          PROJECTS_APP_SLUG: ${{ secrets.PROJECTS_APP_SLUG }}
+          SHIP_APP_ID: ${{ secrets.SHIP_APP_ID }}
+          SHIP_APP_PRIVATE_KEY: ${{ secrets.SHIP_APP_PRIVATE_KEY }}
+          SHIP_APP_SLUG: ${{ secrets.SHIP_APP_SLUG }}
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }} # providerKeys; see rotator/openrouter.sh
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
