@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed. Accepting it is the owner's choice: it puts the keys of two more Apps in this repository's `rotation` environment. Extends [0024](0024-github-app-for-gel-writes.md).
+Accepted (2026-12-26, by the owner). It puts the keys of two more Apps in this repository's `rotation` environment. Extends [0024](0024-github-app-for-gel-writes.md).
 
 ## In short
 
