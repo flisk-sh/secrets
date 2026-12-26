@@ -37,6 +37,15 @@ made=no
 started=""
 saved=$(gh secret list --repo "$repo" --env rotation --json name --jq '.[].name')
 
+# field <name>: one value of GitHub's answer, which is in $app. The name goes in the environment and not as an argument:
+# on some computers `node` is Bun, and Bun does not pass arguments on to code after -e.
+# shellcheck disable=SC2016 # the JavaScript below is not shell
+field() { printf '%s' "$app" | FIELD="$1" node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { const name = process.env.FIELD, v = JSON.parse(s)[name]; if (!v) throw new Error(`GitHub sent no ${name}`); process.stdout.write(String(v)); })'; }
+# GitHub sends an App's keys only once. So try the reading first: failing after the press leaves an App without keys.
+app='{"id":42}'
+[ "$(field id)" = 42 ] || { echo "The node on this computer cannot read GitHub's answer: $(command -v node). No App was made. Install Node 22 or newer."; exit 1; }
+unset app
+
 # make_app <name> <saved values> <url> <description> <permissions as JSON> [<more of the manifest as JSON>]
 # <saved values>: what to keep of GitHub's answer and under which name, as "field:SECRET field:SECRET". The rest of the
 # answer is thrown away. Sets `made` to yes or no. Never call it in a condition: that turns `set -e` off inside it, and a
@@ -110,15 +119,13 @@ server.listen(0, "127.0.0.1", () => {
   console.error(`     ${page}`);
   execFile("open", [page], (error) => error && execFile("xdg-open", [page], () => {}));
 });
-setTimeout(() => { console.error("No answer from GitHub in 15 minutes."); process.exit(1); }, 900_000).unref();
+setTimeout(() => { console.error("No answer from GitHub in an hour. Close its page: a press after this makes an App without keys."); process.exit(1); }, 3_600_000).unref();
 ')
   [ -n "$code" ] || { echo "GitHub sent no code."; exit 1; }
 
   # The code works once, so the answer is kept in a variable (never in a file or an argument) and read from it.
   local app value
   app=$(gh api -X POST "app-manifests/$code/conversions")
-  # shellcheck disable=SC2016 # the JavaScript below is not shell
-  field() { printf '%s' "$app" | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { const v = JSON.parse(s)[process.argv[1]]; if (!v) throw new Error(`GitHub sent no ${process.argv[1]}`); process.stdout.write(String(v)); })' "$1"; }
   for pair in $2; do
     value=$(field "${pair%%:*}") # on its own line, so that a missing value stops the script before anything is saved for it
     printf '%s' "$value" | gh secret set "${pair#*:}" --repo "$repo" --env rotation

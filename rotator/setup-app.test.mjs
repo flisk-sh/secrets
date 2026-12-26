@@ -11,12 +11,16 @@ const SCRIPT = fileURLToPath(new URL("setup-app.sh", import.meta.url));
 const { workerApps } = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 
 /** `gh` that answers like GitHub and keeps what it is given, and `open` that is the person: it presses the button. */
-function setup({ saved = [], failOn = "", answer = {} } = {}) {
+function setup({ saved = [], failOn = "", answer = {}, node = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "setup-app-"));
   const program = (name, code) => {
     writeFileSync(join(dir, name), `#!/usr/bin/env node\n${code}`);
     chmodSync(join(dir, name), 0o755);
   };
+  if (node) {
+    writeFileSync(join(dir, "node"), `#!/usr/bin/env bash\nreal=${JSON.stringify(process.execPath)}\n${node}\nexec "$real" "$@"\n`);
+    chmodSync(join(dir, "node"), 0o755);
+  }
   program("gh", `
 const fs = require("node:fs");
 const args = process.argv.slice(2);
@@ -93,6 +97,23 @@ test("a secret that cannot be saved, or that GitHub did not send, stops the scri
     assert.doesNotMatch(w.calls(), /workflow run/);
     assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), null, "nothing empty is saved, or the next run would skip the App");
   }
+});
+
+test("a node that is really Bun works: it gives code after -e no arguments", async () => {
+  const w = setup({ node: 'if [ "$1" = -e ]; then exec "$real" -e "$2"; fi' });
+  const { code, text } = await w.run("projects", "ship");
+  assert.equal(code, 0, text);
+  assert.equal(w.saved("PROJECTS_APP_CLIENT_SECRET"), "SECRET-client-flisk-projects");
+  assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), "SECRET-pem-flisk-ship\nline two");
+});
+
+test("a node that cannot read GitHub's answer stops the script before an App is made", async () => {
+  const w = setup({ node: 'if [ "$1" = -e ] && [ -n "$FIELD" ]; then exit 1; fi' });
+  const { code, text } = await w.run("ship");
+  assert.equal(code, 1);
+  assert.match(text, /No App was made/);
+  assert.doesNotMatch(w.calls(), /^api/m);
+  assert.equal(w.read("manifest-flisk-ship"), null);
 });
 
 test("an unknown name makes nothing", async () => {
