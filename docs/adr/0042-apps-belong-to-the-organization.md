@@ -25,14 +25,16 @@ GitHub has two kinds of app. A **GitHub App** acts on repositories. An **OAuth A
 | Flisk Projects | GitHub App | nothing: a leftover without saved keys | `flisk-sh` | none here |
 | Flisk Learn | OAuth App | sign-in | `flisk-sh` | none |
 | flisk-chat | GitHub App | reviews on pull requests, installed on `flisk-sh` | `odykyi` | transfer |
-| Flisk Grow | OAuth App | sign-in, grow.flisk.si | `odykyi` | transfer |
+| Flisk Grow | OAuth App | nothing in Grow's code; made for its old sign-in | `odykyi` | transfer |
 | Flisk Pages | OAuth App | sign-in, publish.flisk.si | `odykyi` | transfer |
-| Fleet | OAuth App | sign-in, fleet.flisk.si | `odykyi` | transfer |
-| Flisk Analytics | OAuth App | sign-in, analytics.flisk.si | `odykyi` | transfer |
-| Flisk Host | OAuth App | sign-in, host.flisk.si | `odykyi` | transfer |
-| Flisk Inference | OAuth App | sign-in, inference.flisk.si | `odykyi` | transfer |
-| Flisk Chat | OAuth App | sign-in, chat.flisk.si | `odykyi` | transfer |
+| Fleet | OAuth App | a higher limit when Fleet looks up accounts at GitHub | `odykyi` | transfer |
+| Flisk Analytics | OAuth App | a higher limit when Analytics looks up accounts at GitHub | `odykyi` | transfer |
+| Flisk Host | OAuth App | a higher limit when Host looks up accounts at GitHub | `odykyi` | transfer |
+| Flisk Inference | OAuth App | nothing while Inference signs people in through login.flisk.si | `odykyi` | transfer |
+| Flisk Chat | OAuth App | repository access in Chat, chat.flisk.si | `odykyi` | transfer |
 | Flisk Login | OAuth App | the shared sign-in, login.flisk.si | `odykyi` | transfer, last |
+
+Most sites now sign people in through login.flisk.si, so several of these apps are no longer used for sign-in themselves.
 
 With a personal owner, only that person can replace a leaked secret or fix an address, and losing that account loses the sign-in of our sites.
 
@@ -46,7 +48,7 @@ With a personal owner, only that person can replace a leaked secret or fix an ad
 
 1. Transfer in this order: Flisk Grow, Flisk Pages, Fleet, Flisk Analytics, Flisk Host, Flisk Inference, Flisk Chat, flisk-chat, Flisk Login.
 2. For an OAuth App, the owner sends it to `flisk-sh`, and an owner of the organization then completes the transfer there.
-3. After each one, check that the client ID and the secret listed on its page are the same and that sign-in works. For flisk-chat, check that it is still installed and that a delivery succeeds.
+3. After each one, check that the client ID and the secret listed on its page are the same, that GitHub still accepts the client ID, and that the feature that uses the app works. A site that signs in through login.flisk.si does not test its own app. For flisk-chat, check that it is still installed and that a delivery succeeds.
 4. If a check fails, stop, and transfer that app back.
 5. Secrets are not replaced as part of the move, so that a failure has one possible cause.
 6. New Flisk apps are made under `flisk-sh`, with `rotator/setup-app.sh` where it fits.
