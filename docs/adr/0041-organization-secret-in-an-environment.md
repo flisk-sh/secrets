@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed. Accepting it is the owner's choice: a merge copies the npm token to flisk-export and limits who merges there. Extends [0030](0030-grant-organization-secrets.md) and [0031](0031-lock-repositories-that-hold-a-deploy-token.md).
+Accepted, 2026-12-26, by the owner. flisk-export 0.13.0 was the first release published this way. Extends [0030](0030-grant-organization-secrets.md) and [0031](0031-lock-repositories-that-hold-a-deploy-token.md).
 
 ## In short
 
