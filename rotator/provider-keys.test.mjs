@@ -253,6 +253,13 @@ test("a repository's key is replaced when it is due or its secret is gone, and a
 });
 
 test("the real entry gives chat's test a key, apart from the live Workers", () => {
-  assert.deepEqual(real.providerKeys.map((e) => e.id), ["openrouter", "openrouter-tests"]);
+  assert.deepEqual(real.providerKeys.map((e) => e.id), ["openrouter", "openrouter-tests", "openrouter-agents"]);
   assert.deepEqual(real.providerKeys[1].copies, [{ githubRepo: "flisk-sh/chat", secret: "CODE_EVAL_OPENROUTER_KEY" }]);
+});
+
+test("the agents share one key, under a name no other entry uses, so no run calls it made by hand", () => {
+  const agents = real.providerKeys.find((e) => e.id === "openrouter-agents");
+  assert.deepEqual(agents.copies, [{ worker: "flisk-bot", secret: "AGENT_OPENROUTER_KEY" }]);
+  const others = real.providerKeys.filter((e) => e !== agents).flatMap((e) => e.copies.map((c) => c.secret));
+  assert.ok(!others.includes("AGENT_OPENROUTER_KEY"));
 });
