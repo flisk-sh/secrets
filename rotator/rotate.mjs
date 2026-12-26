@@ -26,7 +26,7 @@ import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceDnsRecord, validateDnsRecords } from "./dns-records.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
-import { rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
+import { placeOf, rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
 import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -462,6 +462,8 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       throw error;
     }
   }
+  /** A repository's own Actions secrets, for the keys that go to a test and not to a Worker. */
+  const repoSecrets = { has: hasSecret, set: (repo, name, value) => runGh(["secret", "set", name, "--repo", repo], { input: value }) };
 
   /**
    * Makes a new key for every server, sets it in the server's Worker, then writes all of them as one JSON map {url: key}
@@ -858,7 +860,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
           await withWorkerSecrets("service-keys", async (secrets) => {
             for (const entry of signers) {
               try {
-                await rotateServiceKey(entry, { secrets, github: { has: hasSecret, set: (repo, name, value) => runGh(["secret", "set", name, "--repo", repo], { input: value }) }, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
+                await rotateServiceKey(entry, { secrets, github: repoSecrets, rotateAfterDays: config.rotateAfterDays, graceHours: config.graceHours, force: force && only === entry.id, leaked, dryRun, now, wait, fetch: serviceFetch, log });
               } catch (error) {
                 failed.push(entry.id);
                 log(`${entry.id}: FAILED, ${error.message}`);
@@ -876,12 +878,12 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         const key = githubTokens[entry.from];
         if (!key) {
           // Yellow, not red: nothing can be done before a person has made the management key once.
-          log(`::warning::${entry.id}: ${entry.from} is not set, so nothing replaces the keys of ${entry.copies.map((c) => c.worker).join(", ")}. Run rotator/openrouter.sh once.`);
+          log(`::warning::${entry.id}: ${entry.from} is not set, so nothing replaces the keys of ${entry.copies.map(placeOf).join(", ")}. Run rotator/openrouter.sh once.`);
           continue;
         }
         try {
           const failures = await withWorkerSecrets("provider-keys", (secrets) =>
-            rotateProviderKeys(entry, { key, secrets, rotateAfterDays: config.rotateAfterDays, expiresAfterDays: config.expiresAfterDays, graceHours: config.graceHours, warnDays: WARN_DAYS, force: force && only === entry.id, dryRun, now, wait, fetch: serviceFetch, log }),
+            rotateProviderKeys(entry, { key, secrets, github: repoSecrets, rotateAfterDays: config.rotateAfterDays, expiresAfterDays: config.expiresAfterDays, graceHours: config.graceHours, warnDays: WARN_DAYS, force: force && only === entry.id, dryRun, now, wait, fetch: serviceFetch, log }),
           );
           if (failures.length) throw new Error(failures.join("; "));
         } catch (error) {

@@ -28,6 +28,8 @@ The key was made by hand and pasted into the Worker. Cloudflare never gives a se
 7. **The management key is watched.** The run goes red 14 days before it ends, or when OpenRouter refuses it. While it does not exist, every run shows a warning.
 8. **A Worker that has the same secret and is not in the list is reported**, without its name, because the log is public. It is not changed: its value could not be brought back.
 
+9. **A test can have a key too** (2026-12-26, the owner chose "Yes, for the test only"). A copy may name a repository instead of a Worker; its key becomes an Actions secret there. These copies have an entry of their own, `openrouter-tests`, so a change for a test does not replace the keys of live Workers. The first is chat's test of code changes, which a person starts by hand.
+
 ## Considered options
 
 - **Paste a new key by hand.** This is what failed.

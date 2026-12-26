@@ -830,6 +830,15 @@
         { "worker": "flisk-chat", "secret": "OPENROUTER_KEY" },
         { "worker": "flisk-inference", "secret": "OPENROUTER_API_KEY" }
       ]
+    },
+    {
+      "id": "openrouter-tests",
+      "provider": "openrouter",
+      "from": "OPENROUTER_MANAGEMENT_KEY",
+      "monthlyLimitUsd": 1,
+      "copies": [
+        { "githubRepo": "flisk-sh/chat", "secret": "CODE_EVAL_OPENROUTER_KEY" }
+      ]
     }
   ],
   "discover": {

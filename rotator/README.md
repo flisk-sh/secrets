@@ -127,6 +127,8 @@ OpenRouter lets a program make keys ([ADR-0036](../docs/adr/0036-provider-keys.m
 
 Each run then makes sure that every Worker in `copies` has a working key of its own. It replaces one that is 60 days old, was made by hand, or was disabled, deleted or lost. A new key is tested before it is stored, and the old one works for 24 hours more. Until the management key exists, each run shows a warning.
 
+A copy can name a repository instead of a Worker: `{ "githubRepo": "flisk-sh/chat", "secret": "CODE_EVAL_OPENROUTER_KEY" }`. Its key becomes an Actions secret there, for a test that a person starts. Put such copies in the entry `openrouter-tests`: a merge replaces every key of the entry it changes, and a change for a test should not touch the keys of live Workers.
+
 To replace them now: `gh workflow run rotate.yml -R flisk-sh/secrets -f only=openrouter -f force=true`.
 
 ## Commands

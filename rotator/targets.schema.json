@@ -488,7 +488,7 @@
     },
     "providerKeys": {
       "type": "array",
-      "description": "Keys at an outside provider that lets a program make keys (rotator/provider-keys.mjs, ADR-0036). Every Worker in copies gets a key of its own, replaced on the same schedule as the Cloudflare tokens.",
+      "description": "Keys at an outside provider that lets a program make keys (rotator/provider-keys.mjs, ADR-0036). Every Worker or repository in copies gets a key of its own, replaced on the same schedule as the Cloudflare tokens.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -504,9 +504,11 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["worker", "secret"],
+              "required": ["secret"],
+              "oneOf": [{ "required": ["worker"] }, { "required": ["githubRepo"] }],
               "properties": {
                 "worker": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+                "githubRepo": { "type": "string", "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$", "description": "For a test in GitHub Actions: the key becomes an Actions secret of this repository." },
                 "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
               }
             }
