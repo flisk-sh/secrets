@@ -877,6 +877,24 @@
       "worker_secret": "GEL_PROBE_KEY"
     }
   },
+  "workerApps": [
+    {
+      "id": "projects-app",
+      "from": "PROJECTS_APP",
+      "proof": "client_secret",
+      "worker": "flisk-connectors",
+      "secrets": { "slug": "GITHUB_CODE_APP_SLUG", "client_id": "GITHUB_CODE_CLIENT_ID", "client_secret": "GITHUB_CODE_CLIENT_SECRET" },
+      "permissions": { "contents": "write", "pull_requests": "write", "issues": "read", "checks": "read", "actions": "read", "metadata": "read" }
+    },
+    {
+      "id": "ship-app",
+      "from": "SHIP_APP",
+      "proof": "private_key",
+      "worker": "flisk-ship",
+      "secrets": { "slug": "GITHUB_READ_APP_SLUG", "id": "GITHUB_READ_APP_ID", "private_key": "GITHUB_READ_APP_KEY" },
+      "permissions": { "contents": "read", "metadata": "read" }
+    }
+  ],
   "mcpProbeKeys": [
     {
       "id": "gel-probe-keys",
