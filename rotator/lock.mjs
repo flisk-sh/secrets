@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { copyTargets, environmentsOf } from "./discover.mjs";
+import { copyEnvironments } from "./secret-copies.mjs";
 
 export const GEL_APP = "flisk-gel";
 export const PREFIXES = ["claude", "gel", "release", "bot"];
@@ -230,9 +231,10 @@ export async function lock({ config, runGh, admin = null, home = "flisk-sh/secre
       const appEnvironments = (config.githubApps ?? [])
         .filter((a) => a.enabled)
         .flatMap((a) => copyTargets(a).filter((c) => c.environment && c.repo.toLowerCase() === repo.toLowerCase()).map((c) => c.environment));
-      if (!workflows.length && !explicit.length && !appEnvironments.length) continue;
+      const secretEnvironments = copyEnvironments(config, repo);
+      if (!workflows.length && !explicit.length && !appEnvironments.length && !secretEnvironments.length) continue;
 
-      const environments = [...(environmentsOf(workflows) ?? []), ...explicit.flatMap((t) => t.environment ?? []), ...appEnvironments];
+      const environments = [...(environmentsOf(workflows) ?? []), ...explicit.flatMap((t) => t.environment ?? []), ...appEnvironments, ...secretEnvironments];
       const extra = (environment) => extraBranches(config, repo, environment);
       const look = () => inspect({ runGh, admin, repo, branch, secret, environments, maintainers, extra });
       let { found, holds } = await look();

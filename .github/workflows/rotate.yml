@@ -115,6 +115,7 @@ jobs:
           SHIP_APP_PRIVATE_KEY: ${{ secrets.SHIP_APP_PRIVATE_KEY }}
           SHIP_APP_SLUG: ${{ secrets.SHIP_APP_SLUG }}
           OPENROUTER_MANAGEMENT_KEY: ${{ secrets.OPENROUTER_MANAGEMENT_KEY }} # providerKeys; see rotator/openrouter.sh
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }} # secretCopies; an organization secret, granted by grants.mjs below
           ONLY: ${{ inputs.only }}
           FORCE: ${{ inputs.force }}
           LEAKED: ${{ inputs.leaked }}

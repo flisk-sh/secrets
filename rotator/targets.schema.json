@@ -666,6 +666,52 @@
         }
       }
     },
+    "secretCopies": {
+      "type": "array",
+      "description": "Organization secrets copied into one environment of a repository that people outside the maintainers can write to (rotator/secret-copies.mjs, ADR-0041). lock.mjs limits the environment and the default branch first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "from",
+          "copy_to"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "description": "Name of the organization secret, and of the copy. rotate.yml has to pass it to the Rotate step."
+          },
+          "copy_to": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repo",
+                "environment"
+              ],
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "pattern": "^[\\w.-]+/[\\w.-]+$"
+                },
+                "environment": {
+                  "type": "string",
+                  "pattern": "^[\\w.-]+( [\\w.-]+)*$"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "zoneSettings": {
       "type": "array",
       "description": "Cloudflare zone settings that are kept as written here. A rotate run compares each with a one-hour token and writes only a difference (rotator/zone-settings.mjs, ADR-0039).",

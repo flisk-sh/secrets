@@ -64,6 +64,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0038](docs/adr/0038-dns-records-in-code.md) | DNS records in code | Proposed | `dnsRecords` keeps listed DNS text records, first the DMARC record of flisk.si, as they are written in git. |
 | [0039](docs/adr/0039-zone-settings-in-code.md) | Zone settings in code | Proposed | `zoneSettings` keeps listed Cloudflare zone settings, first "Always Use HTTPS" of flisk.si, as they are written in git. |
 | [0040](docs/adr/0040-apps-people-install.md) | GitHub Apps that people install | Accepted | `setup-app.sh` makes Flisk Projects and Flisk Ship with one press each; `workerApps` checks them and gives each Worker its own values. |
+| [0041](docs/adr/0041-organization-secret-in-an-environment.md) | Organization secret in an environment | Proposed | `secretCopies` gives a repository that others can write to an organization secret, only in an environment its default branch can use. First: the npm token of flisk-export. |
 
 ## License
 
