@@ -65,7 +65,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0039](docs/adr/0039-zone-settings-in-code.md) | Zone settings in code | Proposed | `zoneSettings` keeps listed Cloudflare zone settings, first "Always Use HTTPS" of flisk.si, as they are written in git. |
 | [0040](docs/adr/0040-apps-people-install.md) | GitHub Apps that people install | Accepted | `setup-app.sh` makes Flisk Projects and Flisk Ship with one press each; `workerApps` checks them and gives each Worker its own values. |
 | [0041](docs/adr/0041-organization-secret-in-an-environment.md) | Organization secret in an environment | Accepted | `secretCopies` gives a repository that others can write to an organization secret, only in an environment its default branch can use. First: the npm token of flisk-export. |
-| [0042](docs/adr/0042-apps-belong-to-the-organization.md) | Apps belong to the organization | Accepted | Nine Flisk apps on GitHub move from the owner's personal account to `flisk-sh`, one at a time, the shared sign-in last. |
+| [0042](docs/adr/0042-apps-belong-to-the-organization.md) | Apps belong to the organization | Accepted | Eight of nine Flisk apps on GitHub move from the owner's personal account to `flisk-sh`, one at a time, the shared sign-in last. |
 
 ## License
 
