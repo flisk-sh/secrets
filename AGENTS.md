@@ -63,6 +63,8 @@ Do not ask for a token. Add the Worker's name to `workers` under `githubTokens` 
 
 Do not ask for a key and do not paste one. Add the Worker and its secret's name to `copies` of `openrouter` under `providerKeys` in `targets.json`, by pull request ([ADR-0036](docs/adr/0036-provider-keys.md)). The merge makes the key, tests it and stores it, and it is replaced every 60 days. It may spend at most 1 dollar a month: use free models. Keep working without it when OpenRouter answers 401, and report that answer as an error, not as "busy".
 
+For a test in GitHub Actions, add `{ "githubRepo": "flisk-sh/<repo>", "secret": "<NAME>" }` to `copies` of `openrouter-tests` instead. The key becomes an Actions secret of that repository. The free models' daily limit is shared with our live Workers, so start such a test by hand, not on a schedule.
+
 ### The deploy workflow in your repository
 
 A Worker with its `wrangler.toml` at the root and `bun test` tests needs only this. The shared workflow tests, updates D1, deploys, checks the live address and rolls back a broken deploy ([why](https://github.com/flisk-sh/.github/blob/main/docs/adr/0002-worker-deploys.md)):
@@ -168,7 +170,7 @@ Nothing to ask for. Merge the workflow that reads `secrets.NAME` to your default
 - Never print, log or commit a token, and never ask for one in a chat, issue or pull request.
 - This repository is public. Do not name private repositories in it.
 - One target per repository secret. Do not share a token between repositories.
-- Only Cloudflare API tokens and the OpenRouter keys of our Workers are rotated. One read-only GitHub token and one GitHub App (`gel-app`) are checked and copied. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
+- Only Cloudflare API tokens and the OpenRouter keys of our Workers and tests are rotated. One read-only GitHub token and one GitHub App (`gel-app`) are checked and copied. For npm, Docker Hub, Discord, Apple and others, ask a maintainer.
 - Do not run `rotator/setup.sh`, `rotator/github-token.sh`, `rotator/openrouter.sh` or `rotator/setup-app.sh`: they need tokens or clicks that only a person can make.
 
 ## Working on this repository

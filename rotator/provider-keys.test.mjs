@@ -15,10 +15,10 @@ const entry = (over = {}) => ({
 });
 
 /** Cloudflare Workers and OpenRouter's key list, both in memory. `fail(what)` breaks one call: "POST /keys", "PUT flisk-chat". */
-function world() {
+function world(entries = [entry()]) {
   const w = {
     now: START, logs: [], made: 0, cfTokens: 0, fail: () => false, manager: { is_management_key: true, expires_at: null }, managerStatus: 200, keys: [],
-    workers: { "flisk-chat": { OPENROUTER_KEY: "SECRET-BY-HAND" }, "flisk-inference": {}, "flisk-other": {} }, env: { OPENROUTER_MANAGEMENT_KEY: "SECRET-MANAGER" },
+    workers: { "flisk-chat": { OPENROUTER_KEY: "SECRET-BY-HAND" }, "flisk-inference": {}, "flisk-other": {} }, env: { OPENROUTER_MANAGEMENT_KEY: "SECRET-MANAGER" }, repos: { "flisk-sh/chat": {} },
   };
   const cfReply = (result, status = 200) => new Response(JSON.stringify({ success: status < 400, result, errors: [] }), { status });
   const cfFetch = async (url, { method, body }) => {
@@ -64,8 +64,15 @@ function world() {
     else w.keys = w.keys.filter((k) => k.hash !== hash);
     return reply({});
   };
-  const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], providerKeys: [entry()] };
-  w.run = (options) => createRotator({ config, cf: cloudflare({ token: "parent", fetch: cfFetch }), accountId: "a".repeat(32), githubTokens: w.env, serviceFetch, now: () => w.now, wait: async () => {}, log: (l) => w.logs.push(l) }).run(options);
+  const runGh = async (args, { input } = {}) => {
+    if (w.fail(`gh ${args[0]}`)) throw new Error("gh failed");
+    if (args[0] === "secret") return void (w.repos[args[args.indexOf("--repo") + 1]][args[2]] = input);
+    const [, repo, name] = args[1].match(/^repos\/([^/]+\/[^/]+)\/actions\/secrets\/(.+)$/);
+    if (!(name in w.repos[repo])) throw Object.assign(new Error("not found"), { stderr: "HTTP 404" });
+    return "{}";
+  };
+  const config = { rotateAfterDays: 60, expiresAfterDays: 90, graceHours: 24, targets: [], providerKeys: entries };
+  w.run = (options) => createRotator({ config, runGh, cf: cloudflare({ token: "parent", fetch: cfFetch }), accountId: "a".repeat(32), githubTokens: w.env, serviceFetch, now: () => w.now, wait: async () => {}, log: (l) => w.logs.push(l) }).run(options);
   w.names = () => w.keys.map((k) => k.name).sort();
   w.later = (days) => (w.now += days * DAY);
   /** The key a Worker holds is one OpenRouter still knows. */
@@ -191,7 +198,10 @@ test("targets.json lists chat and inference, a merge that changes the entry runs
   assert.throws(bad({ provider: "acme" }), /needs provider as one of openrouter/);
   assert.throws(bad({ monthlyLimitUsd: undefined }), /monthlyLimitUsd above 0/);
   assert.throws(bad({ copies: [] }), /at least one Worker/);
-  assert.throws(bad({ copies: [{ worker: "a", secret: "K" }, { worker: "a", secret: "L" }] }), /lists the Worker a twice/);
+  assert.throws(bad({ copies: [{ worker: "a", secret: "K" }, { worker: "a", secret: "L" }] }), /lists a twice/);
+  assert.throws(bad({ copies: [{ worker: "a", githubRepo: "b/c", secret: "K" }] }), /exactly one of worker and githubRepo/);
+  assert.throws(bad({ copies: [{ secret: "K" }] }), /exactly one of worker and githubRepo/);
+  assert.throws(bad({ copies: [{ githubRepo: "chat", secret: "K" }] }), /githubRepo as owner\/name/);
 });
 
 test("a line break in an error from outside does not start a new line in the log", async () => {
@@ -202,4 +212,47 @@ test("a line break in an error from outside does not start a new line in the log
   await assert.rejects(w.run());
   assert.match(w.logs.join("\n"), /bad ::error::forged/);
   assert.ok(w.logs.every((l) => !/[\r\n]/.test(l)));
+});
+
+const tests = () => entry({ id: "openrouter-tests", copies: [{ githubRepo: "flisk-sh/chat", secret: "CODE_EVAL_OPENROUTER_KEY" }] });
+const repoWorks = (w) => assert.ok(w.keys.some((k) => k.value === w.repos["flisk-sh/chat"].CODE_EVAL_OPENROUTER_KEY));
+
+test("a repository gets a key of its own for a test, and the keys of the Workers stay as they are", async () => {
+  const w = world([entry(), tests()]);
+  await w.run({ only: "openrouter" });
+  const live = structuredClone(w.workers);
+  await w.run({ only: "openrouter-tests", force: true });
+  repoWorks(w);
+  assert.deepEqual(w.workers, live);
+  assert.deepEqual(w.names(), [`rotator/openrouter-tests/github:flisk-sh/chat/${FIRST}`, `rotator/openrouter/flisk-chat/${FIRST}`, `rotator/openrouter/flisk-inference/${FIRST}`]);
+  assert.equal(w.keys.at(-1).limit, 1);
+  await w.run();
+  assert.equal(w.made, 3, "nothing is due");
+  assert.doesNotMatch(w.logs.join("\n"), /SECRET/, "no key reaches the log");
+});
+
+test("a repository's key is replaced when it is due or its secret is gone, and a failed write is repaired by the next run", async () => {
+  const w = world([tests()]);
+  await w.run();
+  w.later(60);
+  await w.run();
+  assert.equal(w.made, 2);
+  repoWorks(w);
+  w.later(2);
+  await w.run();
+  assert.equal(w.keys.length, 1, "the old one goes after a day");
+  delete w.repos["flisk-sh/chat"].CODE_EVAL_OPENROUTER_KEY;
+  w.fail = (what) => what === "gh secret";
+  await assert.rejects(w.run(), /openrouter-tests/);
+  assert.match(w.logs.at(-1), /github:flisk-sh\/chat: gh failed/);
+  w.fail = () => false;
+  w.later(1);
+  await w.run();
+  repoWorks(w);
+  assert.ok(w.names().every((name) => !name.endsWith("/pending")));
+});
+
+test("the real entry gives chat's test a key, apart from the live Workers", () => {
+  assert.deepEqual(real.providerKeys.map((e) => e.id), ["openrouter", "openrouter-tests"]);
+  assert.deepEqual(real.providerKeys[1].copies, [{ githubRepo: "flisk-sh/chat", secret: "CODE_EVAL_OPENROUTER_KEY" }]);
 });

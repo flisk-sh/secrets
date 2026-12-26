@@ -1,11 +1,14 @@
 // Makes and replaces the keys our Workers use at an outside provider that lets a program make keys (ADR-0036). Today:
 // OpenRouter. A person makes one management key; it can make and delete keys, and cannot run a model. Every Worker in
-// `copies` gets a key of its own, so one can be withdrawn without the others.
+// `copies` gets a key of its own, so one can be withdrawn without the others. A copy can also be a repository (`githubRepo`),
+// for a test that a workflow there runs.
 //
 // The provider's own list of keys is the only state. The name says whose key it is and when it was made:
 //
 //   rotator/<id>/<worker>/<time>            stored in the Worker
 //   rotator/<id>/<worker>/<time>/pending    made, but the run stopped before it knew the Worker has it
+//
+// For a repository <worker> is "github:owner/name". No Worker can have that name, so neither finds the other's keys.
 import { keyTime } from "./service-keys.mjs";
 
 const HOUR = 3_600_000;
@@ -15,8 +18,11 @@ const TRIES = 5;
 const PAGE = 100;
 
 const ENTRY_KEYS = ["id", "provider", "from", "monthlyLimitUsd", "copies"];
-const COPY_KEYS = ["worker", "secret"];
+const COPY_KEYS = ["worker", "githubRepo", "secret"];
 const SETUP = "Run rotator/openrouter.sh";
+
+/** Where a copy's key goes, as it stands in the key's name and in the log. */
+export const placeOf = (copy) => copy.worker ?? `github:${copy.githubRepo}`;
 
 const madeAt = (time) => Date.parse(time.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)$/, "$1-$2-$3T$4:$5:00Z"));
 
@@ -75,23 +81,26 @@ export function validateProviderKeys(entries, { problems, ids, unknown }) {
     if (!/^[A-Z][A-Z0-9_]*$/.test(e.from ?? "")) problems.push(`"${e.id}" needs from in CAPITALS`);
     // A leaked key must not be able to spend more than this.
     if (!(e.monthlyLimitUsd > 0)) problems.push(`"${e.id}" needs monthlyLimitUsd above 0`);
-    if (!e.copies?.length) problems.push(`"${e.id}" needs at least one Worker in copies`);
+    if (!e.copies?.length) problems.push(`"${e.id}" needs at least one Worker or repository in copies`);
     for (const c of e.copies ?? []) {
       unknown(c, COPY_KEYS, `a copy of "${e.id}"`);
-      if (!/^[a-z0-9-]+$/.test(c.worker ?? "")) problems.push(`"${e.id}" needs each copy's worker as a Worker name`);
+      if (Boolean(c.worker) === Boolean(c.githubRepo)) problems.push(`"${e.id}" needs exactly one of worker and githubRepo in each copy`);
+      if (c.worker && !/^[a-z0-9-]+$/.test(c.worker)) problems.push(`"${e.id}" needs each copy's worker as a Worker name`);
+      if (c.githubRepo && !/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(c.githubRepo)) problems.push(`"${e.id}" needs each copy's githubRepo as owner/name`);
       if (!/^[A-Z][A-Z0-9_]*$/.test(c.secret ?? "")) problems.push(`"${e.id}" needs each copy's secret in CAPITALS`);
-      // The key's name holds the Worker and not the secret, so a second secret there would share, and delete, its keys.
-      if (places.has(`${e.id} ${c.worker}`)) problems.push(`"${e.id}" lists the Worker ${c.worker} twice`);
-      places.add(`${e.id} ${c.worker}`);
+      // The key's name holds the place and not the secret, so a second secret there would share, and delete, its keys.
+      const place = placeOf(c);
+      if (places.has(`${e.id} ${place}`)) problems.push(`"${e.id}" lists ${place} twice`);
+      places.add(`${e.id} ${place}`);
     }
   }
 }
 
 /**
- * One provider. `secrets` lists and sets secrets of a Worker and lists the Workers. Returns the Workers that failed, as
- * messages; throws when nothing could be done. A Worker whose replacement fails keeps the key it has.
+ * One provider. `secrets` lists and sets secrets of a Worker and lists the Workers; `github` does it for a repository. Returns the places that failed, as
+ * messages; throws when nothing could be done. A place whose replacement fails keeps the key it has.
  */
-export async function rotateProviderKeys(entry, { key, secrets, rotateAfterDays, expiresAfterDays, graceHours, warnDays, force, dryRun, now, wait, fetch, log }) {
+export async function rotateProviderKeys(entry, { key, secrets, github, rotateAfterDays, expiresAfterDays, graceHours, warnDays, force, dryRun, now, wait, fetch, log }) {
   const provider = PROVIDERS[entry.provider]({ key, fetch });
   const failures = [];
   const ends = await provider.checkManager();
@@ -101,12 +110,12 @@ export async function rotateProviderKeys(entry, { key, secrets, rotateAfterDays,
     try {
       await rotateCopy(copy);
     } catch (error) {
-      failures.push(`${copy.worker}: ${error.message}`);
+      failures.push(`${placeOf(copy)}: ${error.message}`);
     }
   }
   // The same secret in a Worker nobody listed is a key made by hand: it ends one day and nothing here would know.
-  const names = new Set(entry.copies.map((c) => c.secret));
-  for (const worker of await secrets.workers()) {
+  const names = new Set(entry.copies.filter((c) => c.worker).map((c) => c.secret));
+  for (const worker of names.size ? await secrets.workers() : []) {
     if (entry.copies.some((c) => c.worker === worker)) continue;
     const found = (await secrets.list(worker)).filter((n) => names.has(n));
     if (found.length) log(`::warning::${entry.id}: a Worker that is not in its copies has ${found.join(", ")}, made by hand. Add it to rotator/targets.json, so that it is replaced in time`);
@@ -118,30 +127,32 @@ export async function rotateProviderKeys(entry, { key, secrets, rotateAfterDays,
   }
   return failures;
 
-  async function rotateCopy({ worker, secret }) {
-    const prefix = `rotator/${entry.id}/${worker}/`;
+  async function rotateCopy(copy) {
+    const { worker, githubRepo, secret } = copy;
+    const place = placeOf(copy);
+    const prefix = `rotator/${entry.id}/${place}/`;
     const own = keys.filter((k) => k.name.startsWith(prefix)).map((k) => ({ ...k, time: k.name.slice(prefix.length).replace(PENDING, ""), pending: k.name.endsWith(PENDING) }));
     const stored = own.filter((k) => !k.pending && !k.disabled && /^\d{12}$/.test(k.time)).sort((a, b) => b.time.localeCompare(a.time));
     const current = stored[0];
     const age = current ? now() - madeAt(current.time) : 0;
-    const has = (await secrets.list(worker)).includes(secret);
+    const has = githubRepo ? await github.has(githubRepo, secret) : (await secrets.list(worker)).includes(secret);
     const reason = own.some((k) => k.pending)
       ? "the last run stopped halfway"
       : !current
         ? has ? "its key was made by hand" : "it has no key yet"
         : !has
-          ? "the Worker lost its key"
+          ? "its key was deleted there"
           : age >= rotateAfterDays * DAY
             ? `${Math.floor(age / DAY)} days old`
             : force ? "--force" : "";
 
     if (!reason) {
-      log(`${entry.id}: ${worker} ok, ${Math.floor(age / DAY)} days old, next in ${Math.ceil(rotateAfterDays - age / DAY)} days`);
+      log(`${entry.id}: ${place} ok, ${Math.floor(age / DAY)} days old, next in ${Math.ceil(rotateAfterDays - age / DAY)} days`);
       if (age < graceHours * HOUR) return;
       for (const old of own.filter((k) => k !== current)) await remove(old, "replaced");
       return;
     }
-    if (dryRun) return log(`${entry.id}: would give ${worker} a new ${secret} (${reason})`);
+    if (dryRun) return log(`${entry.id}: would give ${place} a new ${secret} (${reason})`);
 
     const time = keyTime(now());
     if (own.some((k) => k.time === time)) throw new Error("its last key is as new as this run. Try again in a minute");
@@ -152,11 +163,11 @@ export async function rotateProviderKeys(entry, { key, secrets, rotateAfterDays,
       await provider.remove(fresh.ref).catch(() => log(`${entry.id}: could not delete the unused key ${prefix}${time}`));
       throw error;
     }
-    // From here on the Worker may have the new key even when a call fails, so the key stays. Its name still says
+    // From here on the place may have the new key even when a call fails, so the key stays. Its name still says
     // "pending", and the next run then makes another one before it deletes this.
-    await secrets.set(worker, secret, fresh.value);
+    await (githubRepo ? github.set(githubRepo, secret, fresh.value) : secrets.set(worker, secret, fresh.value));
     await provider.rename(fresh.ref, prefix + time);
-    log(`${entry.id}: gave ${worker} a new ${secret} (${reason})`);
+    log(`${entry.id}: gave ${place} a new ${secret} (${reason})`);
     for (const old of own.filter((k) => k.pending)) await remove(old, "left by a run that stopped halfway");
   }
 
