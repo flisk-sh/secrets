@@ -231,8 +231,8 @@ test("targets.json lists every caller, a merge runs a changed one, and bad entri
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "business").calls.map((c) => c.worker), ["analytics"]);
   // Ship and Analytics list and add a person's projects at the platform (flisk-sh/connectors ADR 0151).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "ship").calls.map((c) => c.worker), ["fleet", "flisk-platform", "flisk-search"]);
-  // Ship tells Search which apps are up, and Search asks Ship for the list once a day (flisk-sh/connectors ADR 0171).
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "search").calls.map((c) => c.worker), ["flisk-ship"]);
+  // Ship tells Search which apps are up, and Search asks Ship for the list once a day (flisk-sh/connectors ADR 0171). Inference writes answers for it (ADR 0172).
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "search").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "analytics").calls.map((c) => c.worker), ["flisk-platform"]);
   // Learn starts a practice session at the platform, with no person (flisk-sh/connectors ADR 0151, lane B).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "learn").calls.map((c) => c.worker), ["fleet", "flisk-platform"]);
