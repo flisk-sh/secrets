@@ -1,6 +1,7 @@
 # 0032. Discovery covers private repositories, and never names them
 
-Status: proposed, 2026-12-21. Needs the owner to give the `flisk-rotator` App "Contents: read" first (Consequences).
+Status: accepted, 2026-12-27. The `flisk-rotator` App already has "Contents: read", and discovery has read private
+repositories since 2026-12-21. The owner chose to keep that access.
 
 ## Context
 
@@ -39,6 +40,8 @@ Good: a private repository gets its token the same way a public one does, within
 Bad: the `flisk-rotator` App needs "Contents: read" on all repositories. Until the owner grants it, discovery reads
 nothing from a private repository and adds nothing for it; nothing breaks. `targets.json` declares the new permission,
 and the daily App check turns red until the App has it, so merge this only after granting it.
+
+Bad: whoever gets the App's key can read every private repository, besides overwriting Actions secrets (ADR-0024).
 
 Bad: masking works only inside GitHub Actions. A run elsewhere, such as `node rotator/rotate.mjs` on a laptop, prints
 the names to that terminal.
