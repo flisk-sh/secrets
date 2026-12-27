@@ -6,11 +6,10 @@
 //   4. It exchanges the code at GitHub, checks the App, saves what our Worker needs in the rotation environment, and drops the rest.
 //
 // The log of this repository is public: never print a code, a key, or GitHub's answer.
-import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { appJwt } from "./rotate.mjs";
+import { appJwt, gh as rotateGh } from "./rotate.mjs";
 import { KINDS, differentPermissions, savedAs } from "./worker-apps.mjs";
 
 const ORG = "flisk-sh";
@@ -60,14 +59,10 @@ function parsed(text, what) {
   }
 }
 
-/** `gh` with a token of its own. Its errors name the command, never what it was given. */
-function runGh(args, { token, input = "" }) {
-  return new Promise((resolve, reject) => {
-    const child = execFile("gh", args, { env: { ...process.env, GH_TOKEN: token }, timeout: 60_000 }, (error, stdout, stderr) =>
-      error ? reject(new Error(`gh ${args.slice(0, 3).join(" ")}: ${stderr.trim() || error.code}`)) : resolve(stdout));
-    child.stdin.on("error", () => {}); // gh ended before it read everything: its exit code says why
-    child.stdin.end(input);
-  });
+/** `gh` with this token. It reads the variable when it starts, which is before this returns. */
+function runGh(args, { token, input }) {
+  process.env.GH_TOKEN = token;
+  return rotateGh(args, { input });
 }
 
 /**
@@ -91,7 +86,8 @@ export async function setupApps({ entries, rotator, jobToken, startRotate, fetch
       return response.json();
     };
     const { id } = await ask(`/orgs/${ORG}/installation`);
-    const { token } = await ask(`/app/installations/${id}/access_tokens`, { repositories: [REPO.split("/")[1]], permissions: { secrets: "write", environments: "write" } });
+    if (!Number.isSafeInteger(id)) throw new Error("GitHub sent no installation of the flisk-rotator App");
+    const { token } = await ask(`/app/installations/${encodeURIComponent(id)}/access_tokens`, { repositories: [REPO.split("/")[1]], permissions: { secrets: "write", environments: "write" } });
     return (args, input) => gh(args, { token, input });
   }
 
