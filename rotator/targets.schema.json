@@ -488,7 +488,7 @@
     },
     "workerApps": {
       "type": "array",
-      "description": "GitHub Apps that people outside flisk-sh install and one Worker signs in with (rotator/worker-apps.mjs, ADR-0040). rotator/setup-app.sh makes them; each run checks them and gives the Worker what it lacks.",
+      "description": "GitHub Apps that people outside flisk-sh install and one Worker signs in with (rotator/worker-apps.mjs, ADR-0040). setup-app.yml makes them (ADR-0043); each run checks them and gives the Worker what it lacks.",
       "items": {
         "type": "object",
         "additionalProperties": false,

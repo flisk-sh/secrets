@@ -1,19 +1,19 @@
 // GitHub Apps that people outside flisk-sh install, and that one of our Workers signs in with (ADR-0040). A person makes
-// each App once with rotator/setup-app.sh, which saves its values in the rotation environment. This file checks them at
+// each App once with the workflow setup-app.yml (ADR-0043) or rotator/setup-app.sh, which save its values in the rotation environment. This file checks them at
 // GitHub and gives them to the Worker. It never makes or replaces them: GitHub has no API for that.
 //
 // Two kinds of App, by what the Worker proves itself with:
 //
 //   client_secret   people sign in, and the Worker acts as them        <from>_CLIENT_ID, <from>_CLIENT_SECRET, <from>_SLUG
 //   private_key     the Worker makes its own short tokens              <from>_ID, <from>_PRIVATE_KEY, <from>_SLUG
-const KINDS = { client_secret: ["slug", "client_id", "client_secret"], private_key: ["slug", "id", "private_key"] };
+export const KINDS = { client_secret: ["slug", "client_id", "client_secret"], private_key: ["slug", "id", "private_key"] };
 const KEYS = ["id", "from", "proof", "worker", "secrets", "permissions"];
 // GitHub refuses it as unknown when the client ID and secret are right.
 const NO_TOKEN = `ghu_${"0".repeat(36)}`;
-const SETUP = "Run rotator/setup-app.sh";
+const SETUP = "Run the workflow setup-app.yml";
 
 /** The name of a value in the rotation environment. */
-const savedAs = (entry, field) => `${entry.from}_${field.toUpperCase()}`;
+export const savedAs = (entry, field) => `${entry.from}_${field.toUpperCase()}`;
 
 export function validateWorkerApps(entries, { problems, ids, unknown }) {
   const places = new Set();
@@ -42,7 +42,7 @@ export function validateWorkerApps(entries, { problems, ids, unknown }) {
 }
 
 /** Every right the App has that is not declared, or that it lacks: a wider App must not reach a Worker unnoticed. */
-function differentPermissions(declared, granted = {}) {
+export function differentPermissions(declared, granted = {}) {
   return [...new Set([...Object.keys(declared), ...Object.keys(granted)])]
     .filter((name) => declared[name] !== granted[name])
     .map((name) => `${name}: ${granted[name] ?? "none"} (declared ${declared[name] ?? "none"})`);

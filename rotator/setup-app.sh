@@ -3,8 +3,9 @@
 # rotation environment of flisk-sh/secrets:
 #   gel       flisk-gel       GEL writes to the organization's repositories (ADR-0024)      GEL_APP_ID, GEL_APP_PRIVATE_KEY
 #   rotator   flisk-rotator   the daily rotate run writes Actions secrets (ADR-0024)        ROTATOR_APP_ID, ROTATOR_APP_PRIVATE_KEY
-#   projects  Flisk Projects  Flisk saves people's changes to their repositories (ADR-0040) PROJECTS_APP_CLIENT_ID, _CLIENT_SECRET, _SLUG
-#   ship      Flisk Ship      Ship reads people's private repositories (ADR-0040)           SHIP_APP_ID, _PRIVATE_KEY, _SLUG
+#   projects  Flisk Chat Projects      Flisk saves people's changes to their repositories (ADR-0040) PROJECTS_APP_CLIENT_ID, _CLIENT_SECRET, _SLUG
+#   ship      Flisk Ship Repositories  Ship reads people's private repositories (ADR-0040)           SHIP_APP_ID, _PRIVATE_KEY, _SLUG
+# The last two are also made without a computer, by the workflow setup-app.yml (ADR-0043). Use this when connectors.flisk.si is down.
 # Nothing is pasted: GitHub hands each key to this script, which passes it straight to `gh secret set`.
 #
 #   ./rotator/setup-app.sh                 all four
@@ -160,14 +161,14 @@ fi
 # These two are for people outside flisk-sh, so they are public, and each person installs them on repositories of their
 # own. Their permissions are also in targets.json (workerApps): the rotate run refuses an App with other ones.
 if wanted projects; then
-  make_app "Flisk Projects" "slug:PROJECTS_APP_SLUG client_id:PROJECTS_APP_CLIENT_ID client_secret:PROJECTS_APP_CLIENT_SECRET" https://flisk.si \
+  make_app "Flisk Chat Projects" "slug:PROJECTS_APP_SLUG client_id:PROJECTS_APP_CLIENT_ID client_secret:PROJECTS_APP_CLIENT_SECRET" https://flisk.si \
     "Lets Flisk Chat save changes to the repositories you choose, as pull requests, after your yes." \
     '{"contents":"write","pull_requests":"write","issues":"read","checks":"read","actions":"read","metadata":"read"}' \
     '{"public":true,"callback_urls":["https://connectors.flisk.si/oauth/github/callback"],"request_oauth_on_install":false}'
   if [ "$made" = yes ]; then started="$started projects-app"; fi
 fi
 if wanted ship; then
-  make_app "Flisk Ship" "slug:SHIP_APP_SLUG id:SHIP_APP_ID pem:SHIP_APP_PRIVATE_KEY" https://ship.flisk.si \
+  make_app "Flisk Ship Repositories" "slug:SHIP_APP_SLUG id:SHIP_APP_ID pem:SHIP_APP_PRIVATE_KEY" https://ship.flisk.si \
     "Lets Flisk Ship read the repositories you choose, to put your apps online. It cannot change them." \
     '{"contents":"read","metadata":"read"}' \
     '{"public":true,"setup_url":"https://ship.flisk.si/","setup_on_update":true,"request_oauth_on_install":false}'
