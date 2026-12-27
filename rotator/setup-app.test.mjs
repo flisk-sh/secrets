@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { manifestOf } from "./setup-app.mjs";
 
 const SCRIPT = fileURLToPath(new URL("setup-app.sh", import.meta.url));
 const { workerApps } = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
@@ -39,7 +40,7 @@ if (args[0] === "api") {
   const page = await (await fetch(process.argv[2])).text();
   const action = /action="([^"]+)"/.exec(page)[1];
   const manifest = JSON.parse(/name="manifest" value="([^"]+)"/.exec(page)[1].replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&amp;/g, "&"));
-  const code = manifest.name.toLowerCase().replace(" ", "-");
+  const code = manifest.name.toLowerCase().replaceAll(" ", "-");
   require("node:fs").writeFileSync(${JSON.stringify(dir)} + "/manifest-" + code, JSON.stringify({ action, manifest }));
   await fetch(manifest.redirect_url + "?code=" + code + "&state=" + new URL(action).searchParams.get("state"));
 })();`);
@@ -53,12 +54,12 @@ test("one run makes both Apps, saves only what each one needs, and starts one ro
   const w = setup();
   const { code, text } = await w.run("projects", "ship");
   assert.equal(code, 0, text);
-  assert.equal(w.saved("PROJECTS_APP_SLUG"), "flisk-projects");
-  assert.equal(w.saved("PROJECTS_APP_CLIENT_ID"), "Iv1.flisk-projects");
-  assert.equal(w.saved("PROJECTS_APP_CLIENT_SECRET"), "SECRET-client-flisk-projects");
-  assert.equal(w.saved("SHIP_APP_SLUG"), "flisk-ship");
+  assert.equal(w.saved("PROJECTS_APP_SLUG"), "flisk-chat-projects");
+  assert.equal(w.saved("PROJECTS_APP_CLIENT_ID"), "Iv1.flisk-chat-projects");
+  assert.equal(w.saved("PROJECTS_APP_CLIENT_SECRET"), "SECRET-client-flisk-chat-projects");
+  assert.equal(w.saved("SHIP_APP_SLUG"), "flisk-ship-repositories");
   assert.equal(w.saved("SHIP_APP_ID"), "42");
-  assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), "SECRET-pem-flisk-ship\nline two");
+  assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), "SECRET-pem-flisk-ship-repositories\nline two");
   assert.equal(w.calls().match(/^secret set /gm).length, 6, "the private key of one and the client secret of the other are thrown away");
   assert.equal(w.calls().match(/^workflow run rotate\.yml/gm).length, 1);
   assert.doesNotMatch(text + w.calls(), /SECRET-/, "no secret on the screen or in a command");
@@ -68,14 +69,16 @@ test("each App asks GitHub for exactly the permissions targets.json declares", a
   const w = setup();
   await w.run("projects", "ship");
   for (const [slug, id, more] of [
-    ["flisk-projects", "projects-app", { callback_urls: ["https://connectors.flisk.si/oauth/github/callback"], request_oauth_on_install: false }],
-    ["flisk-ship", "ship-app", { setup_url: "https://ship.flisk.si/", setup_on_update: true, request_oauth_on_install: false }],
+    ["flisk-chat-projects", "projects-app", { callback_urls: ["https://connectors.flisk.si/oauth/github/callback"], request_oauth_on_install: false }],
+    ["flisk-ship-repositories", "ship-app", { setup_url: "https://ship.flisk.si/", setup_on_update: true, request_oauth_on_install: false }],
   ]) {
     const { action, manifest } = w.manifest(slug);
     assert.match(action, /^https:\/\/github\.com\/organizations\/flisk-sh\/settings\/apps\/new\?state=[0-9a-f]{32}$/);
     assert.deepEqual(manifest.default_permissions, workerApps.find((a) => a.id === id).permissions);
     assert.equal(manifest.public, true);
     assert.equal(manifest.hook_attributes.active, false);
+    const { redirect_url: _, ...rest } = manifest;
+    assert.deepEqual(rest, manifestOf(workerApps.find((a) => a.id === id)), "setup-app.mjs offers the same App");
     for (const [key, value] of Object.entries(more)) assert.deepEqual(manifest[key], value, key);
   }
 });
@@ -103,8 +106,8 @@ test("a node that is really Bun works: it gives code after -e no arguments", asy
   const w = setup({ node: 'if [ "$1" = -e ]; then exec "$real" -e "$2"; fi' });
   const { code, text } = await w.run("projects", "ship");
   assert.equal(code, 0, text);
-  assert.equal(w.saved("PROJECTS_APP_CLIENT_SECRET"), "SECRET-client-flisk-projects");
-  assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), "SECRET-pem-flisk-ship\nline two");
+  assert.equal(w.saved("PROJECTS_APP_CLIENT_SECRET"), "SECRET-client-flisk-chat-projects");
+  assert.equal(w.saved("SHIP_APP_PRIVATE_KEY"), "SECRET-pem-flisk-ship-repositories\nline two");
 });
 
 test("a node that cannot read GitHub's answer stops the script before an App is made", async () => {
@@ -113,7 +116,7 @@ test("a node that cannot read GitHub's answer stops the script before an App is 
   assert.equal(code, 1);
   assert.match(text, /No App was made/);
   assert.doesNotMatch(w.calls(), /^api/m);
-  assert.equal(w.read("manifest-flisk-ship"), null);
+  assert.equal(w.read("manifest-flisk-ship-repositories"), null);
 });
 
 test("an unknown name makes nothing", async () => {

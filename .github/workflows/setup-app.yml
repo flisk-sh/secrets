@@ -1,0 +1,44 @@
+# Makes the GitHub Apps that people install, without a computer of the owner (ADR-0043). Start it, then open
+# https://connectors.flisk.si/setup/app on any device and press the buttons there. See rotator/README.md.
+# It never runs for a pull request: its secrets live in the "rotation" environment, which only main can use.
+name: Make a GitHub App
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which App to make. One that is already saved is skipped
+        type: choice
+        options: [all, ship-app, projects-app]
+        default: all
+
+permissions: {}
+
+concurrency:
+  group: setup-app # connectors knows one run at a time
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345 # the page takes a code for 5 hours and 15 minutes; the rest is for saving it
+    environment: rotation
+    permissions:
+      contents: read
+      id-token: write # connectors knows this job by the token GitHub signs for it, so no secret is shared
+      actions: write # only to start rotate.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Wait for the buttons and save the keys
+        env:
+          ROTATOR_APP_ID: ${{ secrets.ROTATOR_APP_ID }}
+          ROTATOR_APP_PRIVATE_KEY: ${{ secrets.ROTATOR_APP_PRIVATE_KEY }}
+          WORKFLOW_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.app }}
+        run: node rotator/setup-app.mjs

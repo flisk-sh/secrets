@@ -67,7 +67,7 @@ For a test in GitHub Actions, add `{ "githubRepo": "flisk-sh/<repo>", "secret": 
 
 ### Your Worker is a GitHub App that people install
 
-Do not ask a person to copy a client secret or a private key. Add the App to `rotator/setup-app.sh` and to `workerApps` in `targets.json`, and its values to the `Rotate` step of `rotate.yml`, by pull request ([ADR-0040](docs/adr/0040-apps-people-install.md)). An owner then runs the script and presses one button on GitHub. Keep the feature off while the Worker does not have the secrets.
+Do not ask a person to copy a client secret or a private key. Add the App to `rotator/setup-app.mjs`, `rotator/setup-app.sh` and `setup-app.yml`, to `workerApps` in `targets.json`, and its values to the `Rotate` step of `rotate.yml`, by pull request ([ADR-0040](docs/adr/0040-apps-people-install.md)). The workflow `setup-app.yml` then waits while an owner presses one button on any device ([ADR-0043](docs/adr/0043-make-apps-without-a-computer.md)). Keep the feature off while the Worker does not have the secrets.
 
 ### The deploy workflow in your repository
 

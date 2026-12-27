@@ -90,23 +90,25 @@ The rotate run writes to `copy_to` with the `flisk-rotator` App, so nothing has 
 
 ## The GitHub Apps people install (`workerApps`)
 
-Two Apps are for people outside flisk-sh ([ADR-0040](../docs/adr/0040-apps-people-install.md)). An owner of the organization makes both with one command and presses "Create GitHub App" twice:
+Two Apps are for people outside flisk-sh ([ADR-0040](../docs/adr/0040-apps-people-install.md)). An owner of the organization makes them from any device ([ADR-0043](../docs/adr/0043-make-apps-without-a-computer.md)):
 
-```bash
-./rotator/setup-app.sh projects ship
-```
+1. Start [Make a GitHub App](https://github.com/flisk-sh/secrets/actions/workflows/setup-app.yml) with "Run workflow".
+2. Open [connectors.flisk.si/setup/app](https://connectors.flisk.si/setup/app) and sign in. About a minute after the start it has a button for each App.
+3. Press the button, then "Create GitHub App" on GitHub. The page then says that the key is saved.
+
+If the page says that a key was not saved, delete that App on GitHub and start again. When connectors.flisk.si is down, `./rotator/setup-app.sh projects ship` does the same on a computer.
 
 | App | What it is for | Worker | Saved here |
 | --- | --- | --- | --- |
-| `Flisk Projects` | Chat saves a person's change to their repository, as a pull request | `flisk-connectors` | `PROJECTS_APP_SLUG`, `PROJECTS_APP_CLIENT_ID`, `PROJECTS_APP_CLIENT_SECRET` |
-| `Flisk Ship` | Ship reads a person's private repository. It cannot change it | `flisk-ship` | `SHIP_APP_SLUG`, `SHIP_APP_ID`, `SHIP_APP_PRIVATE_KEY` |
+| `Flisk Chat Projects` | Chat saves a person's change to their repository, as a pull request | `flisk-connectors` | `PROJECTS_APP_SLUG`, `PROJECTS_APP_CLIENT_ID`, `PROJECTS_APP_CLIENT_SECRET` |
+| `Flisk Ship Repositories` | Ship reads a person's private repository. It cannot change it | `flisk-ship` | `SHIP_APP_SLUG`, `SHIP_APP_ID`, `SHIP_APP_PRIVATE_KEY` |
 
-The script saves the values and starts the rotate run. That run, and every run after it, asks GitHub whether the values work and whether the App's permissions are exactly the ones in `targets.json`, then gives the Worker what it lacks. With `-f only=ship-app` it copies everything again. Until an App is made, the run only says so.
+Both save the values and start the rotate run. That run, and every run after it, asks GitHub whether the values work and whether the App's permissions are exactly the ones in `targets.json`, then gives the Worker what it lacks. With `-f only=ship-app` it copies everything again. Until an App is made, the run only says so.
 
 GitHub has no API that replaces these keys. If one leaks:
 
-- **Flisk Projects**: delete the App on GitHub, which ends every sign-in made with it. Delete its three secrets here (`gh secret delete <name> -R flisk-sh/secrets --env rotation`), run `./rotator/setup-app.sh projects`, then `gh workflow run rotate.yml -R flisk-sh/secrets -f only=projects-app`. People connect GitHub again.
-- **Flisk Ship**: make a new private key on the App's page and delete the old one there. Save the downloaded file with `gh secret set SHIP_APP_PRIVATE_KEY -R flisk-sh/secrets --env rotation < <the file>`, run the workflow with `-f only=ship-app`, and delete the file.
+- **Flisk Chat Projects**: delete the App on GitHub, which ends every sign-in made with it. Delete its three secrets here (`gh secret delete <name> -R flisk-sh/secrets --env rotation`), make it again as above with `projects-app`, then `gh workflow run rotate.yml -R flisk-sh/secrets -f only=projects-app`. People connect GitHub again.
+- **Flisk Ship Repositories**: make a new private key on the App's page and delete the old one there. Save the downloaded file with `gh secret set SHIP_APP_PRIVATE_KEY -R flisk-sh/secrets --env rotation < <the file>`, run the workflow with `-f only=ship-app`, and delete the file.
 
 ## Discovery (`discover`)
 
