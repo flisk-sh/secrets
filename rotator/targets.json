@@ -757,6 +757,10 @@
         {
           "worker": "fleet",
           "url": "https://fleet.flisk.si"
+        },
+        {
+          "worker": "flisk-connectors",
+          "url": "https://connectors.flisk.si"
         }
       ]
     },

@@ -225,7 +225,8 @@ test("targets.json lists every caller, a merge runs a changed one, and bad entri
   assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "chat-e2e"]);
   // Inference: the key of an app a person signed in (flisk-sh/connectors ADR 0156).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "connectors").calls.map((c) => c.worker), ["fleet", "analytics", "flisk-ship", "flisk-inference"]);
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference", "analytics", "fleet"]);
+  // Connectors: a person sees their own agents in Platform, read only (flisk-sh/connectors ADR 0170).
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference", "analytics", "fleet", "flisk-connectors"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "account").calls.map((c) => c.worker), ["flisk-platform", "flisk-ship", "flisk-connectors", "flisk-chat", "fleet", "flisk-login", "host", "flisk-inference"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "business").calls.map((c) => c.worker), ["analytics"]);
   // Ship and Analytics list and add a person's projects at the platform (flisk-sh/connectors ADR 0151).
