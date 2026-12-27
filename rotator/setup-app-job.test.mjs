@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, publicEncrypt, constants } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { APPS, chosen, jobTokens, manifestOf, setupApps } from "./setup-app.mjs";
+import { APPS, chosen, jobTokens, manifestOf, setupApps, startRotate } from "./setup-app.mjs";
 
 const { workerApps } = JSON.parse(readFileSync(new URL("targets.json", import.meta.url), "utf8"));
 const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
@@ -120,12 +120,47 @@ test("a code that somebody used first is noticed, and it is not tried twice", as
   noSecrets(w);
 });
 
+test("a fault at GitHub is worth another try with the same code", async () => {
+  let tries = 0;
+  const w = world({ only: "ship-app", on: ({ pathname }) => (pathname.startsWith("/app-manifests/") && ++tries < 3 ? new Response("{}", { status: 502 }) : null) });
+  assert.deepEqual(await w.run(), ["ship-app"]);
+});
+
+test("what cannot be read is not quoted in the log", async () => {
+  const w = world({ only: "ship-app", on: ({ pathname }) => (pathname.startsWith("/app-manifests/") ? new Response("SECRET-pem oops") : null) });
+  await assert.rejects(w.run(), /not saved/);
+  assert.match(w.text(), /GitHub's answer is not JSON/);
+  noSecrets(w);
+});
+
+test("an error of several lines stays on one line", async () => {
+  const w = world({ only: "ship-app", failSet: (name) => { if (name === "SHIP_APP_ID") throw new Error("one\n::warning::two\r\nthree"); } });
+  await assert.rejects(w.run(), /not saved/);
+  assert.match(w.text(), /^::error::ship-app: one ::warning::two three\. Delete the App/m);
+});
+
+test("a rotate run that waits already is not cancelled by ours", async () => {
+  for (const [waiting, starts] of [["1\n", 0], ["0\n", 1]]) {
+    const calls = [];
+    await startRotate(async (args) => (calls.push(args.slice(0, 2).join(" ")), waiting));
+    assert.equal(calls.filter((c) => c === "workflow run").length, starts);
+  }
+});
+
+test("a slow save is not taken for silence of connectors", async () => {
+  let sets = 0;
+  let asks = 0;
+  const w = world({ failSet: (name, world) => { if (name === "SHIP_APP_ID" && ++sets === 1) world.time += 11 * 60_000; return false; }, on: ({ pathname, method, w: own }) => (method === "GET" && pathname === "/setup/app/job" && own.kept.SHIP_APP_PRIVATE_KEY && ++asks === 1 ? new Response("{}", { status: 404 }) : null) });
+  assert.deepEqual((await w.run()).sort(), ["projects-app", "ship-app"]);
+});
+
 test("one failed App does not stop the other", async () => {
   const w = world({ failSet: (name) => name === "SHIP_APP_ID" });
   await assert.rejects(w.run(), /not saved/);
   assert.deepEqual(w.results, { "ship-app": "failed", "projects-app": "saved" });
   assert.equal(w.kept.PROJECTS_APP_CLIENT_SECRET, "SECRET-client-projects-app");
-  assert.equal(w.kept.SHIP_APP_PRIVATE_KEY, undefined);
+  assert.ok(!SHIP.some((name) => name in w.kept), "nothing of a half saved App is left");
+  assert.match(w.text(), /cancel this run/);
 });
 
 test("saving and connectors may fail for a moment", async () => {
@@ -155,7 +190,7 @@ test("the run ends when connectors is silent, when a newer run took over, and wh
   await assert.rejects(old.run(), /no longer knows/);
   const alone = world({ press: {} });
   assert.deepEqual(await alone.run(), []);
-  assert.match(alone.text(), /nobody pressed/);
+  assert.match(alone.text(), /no code came/);
   assert.ok(alone.time >= START + 5.25 * 3_600_000);
 });
 
