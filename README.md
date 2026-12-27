@@ -56,7 +56,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0024](docs/adr/0024-github-app-for-gel-writes.md) | GitHub App for GEL writes | Proposed | GEL writes with the GitHub App `flisk-gel`, and the rotator with `flisk-rotator`, instead of personal tokens; both are checked daily. |
 | [0025](docs/adr/0025-mcp-probe-keys.md) | MCP probe keys | Proposed | One key per keyed MCP server, set in its Worker and copied to GEL as one map; made when missing, never rotated on a schedule. |
 | [0026](docs/adr/0026-discover-what-repositories-need.md) | Discover what repositories need | Proposed | Every run reads the public repos and onboards those whose writers can all push to flisk-sh/gel; no pull request per repository. |
-| [0032](docs/adr/0032-discover-private-repositories.md) | Discover private repositories | Proposed | Discovery also reads private repos and masks their names in the public logs; the rotator App needs Contents: read. |
+| [0032](docs/adr/0032-discover-private-repositories.md) | Discover private repositories | Accepted | Discovery also reads private repos and masks their names in the public logs; the rotator App needs Contents: read. |
 | [0033](docs/adr/0033-service-keys-fs1.md) | Keys Flisk services sign with | Accepted | The rotator makes a key pair per calling service, sets both halves in the Workers, and replaces them |
 | [0034](docs/adr/0034-fewer-keys-before-a-vault.md) | Fewer keys for people before a vault | Proposed | Let people sign in instead of pasting keys first; the vault waits until somebody needs it. |
 | [0036](docs/adr/0036-provider-keys.md) | Keys at outside providers | Accepted | From one management key a year, the rotator makes, tests, stores and replaces every Worker's OpenRouter key. |
