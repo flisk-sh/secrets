@@ -85,9 +85,9 @@ export async function setupApps({ entries, rotator, jobToken, startRotate, fetch
       if (!response.ok) throw new Error(`GitHub answered ${response.status} when the flisk-rotator App asked for a token`);
       return response.json();
     };
-    const { id } = await ask(`/orgs/${ORG}/installation`);
-    if (!Number.isSafeInteger(id)) throw new Error("GitHub sent no installation of the flisk-rotator App");
-    const { token } = await ask(`/app/installations/${encodeURIComponent(id)}/access_tokens`, { repositories: [REPO.split("/")[1]], permissions: { secrets: "write", environments: "write" } });
+    const installation = Number((await ask(`/orgs/${ORG}/installation`)).id);
+    if (!(Number.isSafeInteger(installation) && installation > 0)) throw new Error("GitHub sent no installation of the flisk-rotator App");
+    const { token } = await ask(`/app/installations/${installation}/access_tokens`, { repositories: [REPO.split("/")[1]], permissions: { secrets: "write", environments: "write" } });
     return (args, input) => gh(args, { token, input });
   }
 

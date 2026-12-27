@@ -4,7 +4,7 @@
 
 ## Status
 
-Proposed (2026-12-27). It touches secrets, so the owner decides. Changes how [0040](0040-apps-people-install.md) is started. What it saves, and where, stays the same. The page is in [connectors ADR 0167](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0167-make-a-github-app-from-a-phone.md).
+Accepted (2026-12-27, by the owner). Changes how [0040](0040-apps-people-install.md) is started. What it saves, and where, stays the same. The page is in [connectors ADR 0167](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0167-make-a-github-app-from-a-phone.md).
 
 ## In short
 
