@@ -222,15 +222,17 @@ test("plan changes no key", async () => {
 
 test("targets.json lists every caller, a merge runs a changed one, and bad entries are refused", () => {
   validateConfig(real);
-  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "chat-e2e"]);
+  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "search", "chat-e2e"]);
   // Inference: the key of an app a person signed in (flisk-sh/connectors ADR 0156).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "connectors").calls.map((c) => c.worker), ["fleet", "analytics", "flisk-ship", "flisk-inference"]);
   // Connectors: a person sees their own agents in Platform, read only (flisk-sh/connectors ADR 0170).
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference", "analytics", "fleet", "flisk-connectors"]);
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "account").calls.map((c) => c.worker), ["flisk-platform", "flisk-ship", "flisk-connectors", "flisk-chat", "fleet", "flisk-login", "host", "flisk-inference"]);
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "platform").calls.map((c) => c.worker), ["flisk-ship", "flisk-inference", "analytics", "fleet", "flisk-connectors", "flisk-search"]);
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "account").calls.map((c) => c.worker), ["flisk-platform", "flisk-ship", "flisk-connectors", "flisk-chat", "fleet", "flisk-login", "host", "flisk-inference", "flisk-search"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "business").calls.map((c) => c.worker), ["analytics"]);
   // Ship and Analytics list and add a person's projects at the platform (flisk-sh/connectors ADR 0151).
-  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "ship").calls.map((c) => c.worker), ["fleet", "flisk-platform"]);
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "ship").calls.map((c) => c.worker), ["fleet", "flisk-platform", "flisk-search"]);
+  // Ship tells Search which apps are up, and Search asks Ship for the list once a day (flisk-sh/connectors ADR 0171).
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "search").calls.map((c) => c.worker), ["flisk-ship"]);
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "analytics").calls.map((c) => c.worker), ["flisk-platform"]);
   // Learn starts a practice session at the platform, with no person (flisk-sh/connectors ADR 0151, lane B).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "learn").calls.map((c) => c.worker), ["fleet", "flisk-platform"]);

@@ -704,6 +704,10 @@
         {
           "worker": "flisk-platform",
           "url": "https://platform.flisk.si"
+        },
+        {
+          "worker": "flisk-search",
+          "url": "https://search.flisk.si"
         }
       ]
     },
@@ -761,6 +765,10 @@
         {
           "worker": "flisk-connectors",
           "url": "https://connectors.flisk.si"
+        },
+        {
+          "worker": "flisk-search",
+          "url": "https://search.flisk.si"
         }
       ]
     },
@@ -800,6 +808,10 @@
         {
           "worker": "flisk-inference",
           "url": "https://inference.flisk.si"
+        },
+        {
+          "worker": "flisk-search",
+          "url": "https://search.flisk.si"
         }
       ]
     },
@@ -822,6 +834,17 @@
         {
           "worker": "flisk-platform",
           "url": "https://platform.flisk.si"
+        }
+      ]
+    },
+    {
+      "id": "search-fs1",
+      "caller": "search",
+      "worker": "flisk-search",
+      "calls": [
+        {
+          "worker": "flisk-ship",
+          "url": "https://ship.flisk.si"
         }
       ]
     },
