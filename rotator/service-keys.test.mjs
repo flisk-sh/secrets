@@ -222,7 +222,9 @@ test("plan changes no key", async () => {
 
 test("targets.json lists every caller, a merge runs a changed one, and bad entries are refused", () => {
   validateConfig(real);
-  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "search", "chat-e2e"]);
+  assert.deepEqual(real.serviceKeys.map((k) => k.caller), ["connectors", "chat", "ship", "learn", "bot", "platform", "account", "business", "analytics", "search", "code", "chat-e2e"]);
+  // Code starts one computer per signed-in person for code.flisk.si (flisk-sh/code ADR-186).
+  assert.deepEqual(real.serviceKeys.find((k) => k.caller === "code").calls.map((c) => c.worker), ["fleet"]);
   // Inference: the key of an app a person signed in (flisk-sh/connectors ADR 0156).
   assert.deepEqual(real.serviceKeys.find((k) => k.caller === "connectors").calls.map((c) => c.worker), ["fleet", "analytics", "flisk-ship", "flisk-inference"]);
   // Connectors: a person sees their own agents in Platform, read only (flisk-sh/connectors ADR 0170).
