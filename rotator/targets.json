@@ -853,6 +853,17 @@
       ]
     },
     {
+      "id": "code-fs1",
+      "caller": "code",
+      "worker": "flisk-code-stub",
+      "calls": [
+        {
+          "worker": "fleet",
+          "url": "https://fleet.flisk.si"
+        }
+      ]
+    },
+    {
       "id": "chat-e2e-fs1",
       "caller": "chat-e2e",
       "githubRepo": "flisk-sh/chat",
