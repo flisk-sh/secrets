@@ -67,6 +67,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0041](docs/adr/0041-organization-secret-in-an-environment.md) | Organization secret in an environment | Accepted | `secretCopies` gives a repository that others can write to an organization secret, only in an environment its default branch can use. First: the npm token of flisk-export. |
 | [0042](docs/adr/0042-apps-belong-to-the-organization.md) | Apps belong to the organization | Accepted | Eight of nine Flisk apps on GitHub move from the owner's personal account to `flisk-sh`, one at a time, the shared sign-in last. |
 | [0043](docs/adr/0043-make-apps-without-a-computer.md) | Apps made without a computer | Accepted | The workflow `setup-app.yml` waits while the owner presses the buttons on a page, on any device, and saves the keys here. |
+| [0044](docs/adr/0044-proxy-switch-of-an-address-record.md) | Proxy switch of an address record | Accepted | `dnsRecords` may also send a listed address record through Cloudflare, first skills.flisk.si; it never makes, moves or deletes one. |
 
 ## License
 

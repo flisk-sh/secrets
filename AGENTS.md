@@ -204,7 +204,8 @@ Merging an entry puts it live at once. To undo one, set `"enabled": false`, neve
 
 Do not ask a person to change a DNS record in Cloudflare. `dnsRecords` in `rotator/targets.json` lists text records, such
 as the DMARC record of flisk.si (ADR-0038). Change the entry by pull request: the merge puts it live, and each rotate run
-puts it back if somebody changes it by hand. Records that are not listed are never touched, and none is ever deleted.
+puts it back if somebody changes it by hand. An entry with `"proxied": true` in place of `content` sends the address record
+of that name through Cloudflare, so that a Worker route can answer there (ADR-0044). Records that are not listed are never touched, and none is ever deleted.
 
 ## Zone settings
 
