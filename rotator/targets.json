@@ -488,7 +488,7 @@
     {
       "id": "flisk-tools-site",
       "enabled": true,
-      "repo": "flisk-sh/flisk-tools",
+      "repo": "flisk-sh/awesome-claude-skills",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": [
         "Workers Scripts Write",
