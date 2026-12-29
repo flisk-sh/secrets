@@ -184,7 +184,7 @@
     {
       "id": "ranker",
       "enabled": true,
-      "repo": "flisk-sh/ranker",
+      "repo": "flisk-sh/awesome-github-repos",
       "environment": "production",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": [
