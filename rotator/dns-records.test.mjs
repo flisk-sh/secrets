@@ -62,6 +62,37 @@ test("it says so when there are two, and when Cloudflare did not keep the change
   assert.equal(deaf.dropped(), 1);
 });
 
+const proxied = { id: "example-shop-proxied", zone: "example.com", name: "shop.example.com", proxied: true };
+const address = (over) => ({ id: "c", type: "CNAME", name: proxied.name, content: "me.github.io", proxied: false, ...over });
+
+test("a proxied entry switches only the proxy of the one address record of that name", async () => {
+  const others = [txt("t", "v=x; y", proxied.name), address({ id: "o", name: "other.example.com" })];
+  const z = zoneWith([address(), ...structuredClone(others)]);
+  await enforceDnsRecord(proxied, z.deps);
+  assert.equal(await enforceDnsRecord(proxied, z.deps), null, "a second run changes nothing");
+  assert.deepEqual(z.calls, [{ path: "/zones/z1/dns_records/c", method: "PATCH", body: { proxied: true } }]);
+  assert.deepEqual(z.records, [address({ proxied: true }), ...others]);
+  assert.equal(z.dropped(), 2);
+  await enforceDnsRecord({ ...proxied, proxied: false }, z.deps);
+  assert.deepEqual(z.records[0], address(), "false undoes it");
+});
+
+test("a proxied entry makes no record, does not choose between two, and says when it was not kept", async () => {
+  for (const records of [[], [address({ type: "A" }), address({ id: "d", type: "AAAA" })]]) {
+    const z = zoneWith(records);
+    await assert.rejects(enforceDnsRecord(proxied, z.deps), /exactly one/);
+    assert.equal(z.calls.length, 0);
+  }
+  await assert.rejects(enforceDnsRecord(proxied, zoneWith([address()], { deaf: true }).deps), /did not keep/);
+  const dry = zoneWith([address()]);
+  assert.equal(await enforceDnsRecord(proxied, { ...dry.deps, dryRun: true }), "send shop.example.com through Cloudflare");
+  assert.equal(dry.calls.length, 0);
+  const problems = (...list) => { const p = []; validateDnsRecords(list.map((e) => ({ ...proxied, ...e })), p); return p.length; };
+  assert.equal(problems({}), 0);
+  for (const bad of [{ proxied: "yes" }, { content: "v=DMARC1; p=none;" }, { name: "example.com" }, { name: "shop.other.com" }]) assert.equal(problems(bad), 1, JSON.stringify(bad));
+  assert.equal(problems({}, { id: "again" }), 1);
+});
+
 test("a dry run changes nothing", async () => {
   const z = zoneWith([]);
   assert.equal(await enforceDnsRecord(entry, { ...z.deps, dryRun: true }), "add _dmarc.example.com");
