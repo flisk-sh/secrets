@@ -75,8 +75,8 @@ test("before the App is made there is nothing to do; half of its values is an er
 test("an App with other permissions than declared reaches no Worker", async () => {
   const wider = world({ granted: { ...ship.permissions, contents: "write" } });
   await assert.rejects(wider.run(ship), /contents: write \(declared read\)/);
-  const more = world({ granted: { ...projects.permissions, workflows: "write" } });
-  await assert.rejects(more.run(projects), /workflows: write \(declared none\)/);
+  const more = world({ granted: { ...projects.permissions, administration: "write" } });
+  await assert.rejects(more.run(projects), /administration: write \(declared none\)/);
   const less = world({ granted: { metadata: "read" } });
   await assert.rejects(less.run(ship), /contents: none \(declared read\)/);
   for (const w of [wider, more, less]) assert.deepEqual(w.set, []);
@@ -103,11 +103,13 @@ test("a plan writes nothing", async () => {
   assert.match(w.logs.join("\n"), /would copy GITHUB_READ_APP_KEY/);
 });
 
-test("Ship's App can only read, and neither App may touch workflows, administration or secrets", () => {
+test("Ship's App can only read, only Chat Projects may touch workflows, and neither App administration or secrets", () => {
   assert.deepEqual(ship.permissions, { contents: "read", metadata: "read" });
   assert.equal(ship.worker, "flisk-ship");
   assert.ok(real.workerApps.filter((a) => a.worker !== "flisk-ship").every((a) => a.from !== ship.from), "Ship's key goes to Ship only");
-  for (const a of real.workerApps) for (const right of ["workflows", "administration", "secrets"]) assert.ok(!(right in a.permissions), `${a.id} ${right}`);
+  for (const a of real.workerApps) for (const right of ["administration", "secrets"]) assert.ok(!(right in a.permissions), `${a.id} ${right}`);
+  // The owner gave this one right on 2026-12-30, for the one GEL file (connectors ADR 0177).
+  assert.deepEqual(real.workerApps.filter((a) => "workflows" in a.permissions).map((a) => a.id), ["projects-app"]);
 });
 
 test("rotate.yml passes every value, and a merge runs a changed entry", () => {

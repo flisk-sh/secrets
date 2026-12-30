@@ -163,7 +163,7 @@ fi
 if wanted projects; then
   make_app "Flisk Chat Projects" "slug:PROJECTS_APP_SLUG client_id:PROJECTS_APP_CLIENT_ID client_secret:PROJECTS_APP_CLIENT_SECRET" https://flisk.si \
     "Lets Flisk Chat save changes to the repositories you choose, as pull requests, after your yes." \
-    '{"contents":"write","pull_requests":"write","issues":"read","checks":"read","actions":"read","metadata":"read"}' \
+    '{"contents":"write","pull_requests":"write","workflows":"write","issues":"read","checks":"read","actions":"read","metadata":"read"}' \
     '{"public":true,"callback_urls":["https://connectors.flisk.si/oauth/github/callback"],"request_oauth_on_install":false}'
   if [ "$made" = yes ]; then started="$started projects-app"; fi
 fi

@@ -930,7 +930,7 @@
       "proof": "client_secret",
       "worker": "flisk-connectors",
       "secrets": { "slug": "GITHUB_CODE_APP_SLUG", "client_id": "GITHUB_CODE_CLIENT_ID", "client_secret": "GITHUB_CODE_CLIENT_SECRET" },
-      "permissions": { "contents": "write", "pull_requests": "write", "issues": "read", "checks": "read", "actions": "read", "metadata": "read" }
+      "permissions": { "contents": "write", "pull_requests": "write", "workflows": "write", "issues": "read", "checks": "read", "actions": "read", "metadata": "read" }
     },
     {
       "id": "ship-app",
