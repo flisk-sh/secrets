@@ -834,6 +834,10 @@
         {
           "worker": "flisk-platform",
           "url": "https://platform.flisk.si"
+        },
+        {
+          "worker": "flisk-login",
+          "url": "https://login.flisk.si"
         }
       ]
     },
