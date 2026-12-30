@@ -17,6 +17,7 @@
 // Each entry of workerApps reads an App's values from the variables that start with its `from`, for one Worker.
 // Each entry of mcpProbeKeys is made here: one key per MCP server, set in its Worker and, as one JSON map, in copy_to.
 // Each entry of providerKeys reads its management key from the variable named in `from` and makes the Workers' keys with it.
+// Each entry of onceKeys is a secret that a Worker encrypts with: made when it is missing, never replaced.
 // Each entry of secretCopies reads its value from the variable named in `from` and copies it to an environment.
 // No token value is ever printed or passed as a command argument.
 import { execFile } from "node:child_process";
@@ -29,6 +30,7 @@ import { enforceDnsRecord, validateDnsRecords } from "./dns-records.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
 import { enforceZoneSetting, validateZoneSettings } from "./zone-settings.mjs";
+import { makeOnce, validateOnceKeys } from "./once-keys.mjs";
 import { placeOf, rotateProviderKeys, validateProviderKeys } from "./provider-keys.mjs";
 import { copySecret, validateSecretCopies } from "./secret-copies.mjs";
 import { rotateServiceKey, validateServiceKeys } from "./service-keys.mjs";
@@ -49,7 +51,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "workerApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "workerApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "onceKeys", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -145,6 +147,7 @@ export function validateConfig(config) {
   }
   validateServiceKeys(config.serviceKeys ?? [], { problems, ids, unknown });
   validateProviderKeys(config.providerKeys ?? [], { problems, ids, unknown });
+  if (config.onceKeys !== undefined) validateOnceKeys(config.onceKeys, { problems, ids, unknown });
   if (config.secretCopies !== undefined) validateSecretCopies(config.secretCopies, { problems, ids, unknown, trusted: Boolean(config.discover?.trust_writers_of) });
   validateWorkerApps(config.workerApps ?? [], { problems, ids, unknown });
   if (config.discover) {
@@ -713,6 +716,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (config.serviceKeys?.some((k) => k.id === only)) return [];
     if (config.providerKeys?.some((k) => k.id === only)) return [];
     if (config.secretCopies?.some((k) => k.id === only)) return [];
+    if (config.onceKeys?.some((k) => k.id === only)) return [];
     if (config.pageChecks?.some((e) => e.id === only)) return [];
     if (config.dnsRecords?.some((e) => e.id === only)) return [];
     if (config.zoneSettings?.some((e) => e.id === only)) return [];
@@ -910,6 +914,25 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
         } catch (error) {
           failed.push(entry.id);
           log(`${entry.id}: FAILED, ${error.message}`);
+        }
+      }
+      // Secrets a Worker encrypts its data with (ADR-0045).
+      const once = (config.onceKeys ?? []).filter((k) => !only || k.id === only);
+      if (once.length) {
+        try {
+          await withWorkerSecrets("once-keys", async (secrets) => {
+            for (const entry of once) {
+              try {
+                await makeOnce(entry, { secrets, dryRun, log });
+              } catch (error) {
+                failed.push(entry.id);
+                log(`${entry.id}: FAILED, ${error.message}`);
+              }
+            }
+          });
+        } catch (error) {
+          failed.push("once-keys");
+          log(`once-keys: FAILED, ${error.message}`);
         }
       }
       // Organization secrets a repository may only read from a limited environment (ADR-0041).

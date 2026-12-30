@@ -65,6 +65,10 @@ Do not ask for a key and do not paste one. Add the Worker and its secret's name 
 
 For a test in GitHub Actions, add `{ "githubRepo": "flisk-sh/<repo>", "secret": "<NAME>" }` to `copies` of `openrouter-tests` instead. The key becomes an Actions secret of that repository. The free models' daily limit is shared with our live Workers, so start such a test by hand, not on a schedule.
 
+### Your Worker encrypts what it saves
+
+Do not ask for a random secret and do not make one by hand. Add the Worker and the secret's name to `onceKeys` in `targets.json`, by pull request ([ADR-0045](docs/adr/0045-secrets-made-once.md)). The merge makes it. It is never replaced, because what you saved opens only with it. Keep the feature off while the Worker does not have it.
+
 ### Your Worker is a GitHub App that people install
 
 Do not ask a person to copy a client secret or a private key. Add the App to `rotator/setup-app.mjs`, `rotator/setup-app.sh` and `setup-app.yml`, to `workerApps` in `targets.json`, and its values to the `Rotate` step of `rotate.yml`, by pull request ([ADR-0040](docs/adr/0040-apps-people-install.md)). The workflow `setup-app.yml` then waits while an owner presses one button on any device ([ADR-0043](docs/adr/0043-make-apps-without-a-computer.md)). Keep the feature off while the Worker does not have the secrets.

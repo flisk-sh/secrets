@@ -673,6 +673,20 @@
         }
       }
     },
+    "onceKeys": {
+      "type": "array",
+      "description": "Random secrets that a Worker encrypts its saved data with (rotator/once-keys.mjs, ADR-0045). Made when the Worker does not have one, and never replaced.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "worker", "secret"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "worker": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "secret": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" }
+        }
+      }
+    },
     "secretCopies": {
       "type": "array",
       "description": "Organization secrets copied into one environment of a repository that people outside the maintainers can write to (rotator/secret-copies.mjs, ADR-0041). lock.mjs limits the environment and the default branch first.",
