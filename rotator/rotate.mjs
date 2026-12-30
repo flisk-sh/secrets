@@ -27,6 +27,7 @@ import { pathToFileURL } from "node:url";
 import { copyTargets, discover } from "./discover.mjs";
 import { EXTRA_BRANCH, unsafeToStore } from "./lock.mjs";
 import { enforceDnsRecord, validateDnsRecords } from "./dns-records.mjs";
+import { enforceMailForward, validateMailForwards } from "./mail-forwards.mjs";
 import { enforceOpenPaths, validateOpenPaths } from "./open-paths.mjs";
 import { enforcePageCheck, validatePageChecks } from "./page-checks.mjs";
 import { enforceZoneSetting, validateZoneSettings } from "./zone-settings.mjs";
@@ -51,7 +52,7 @@ const DEPLOY_POLL_MS = 20_000;
 const DEPLOY_START_MS = 2 * 60_000;
 const DEPLOY_FINISH_MS = 20 * 60_000;
 
-const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "workerApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "onceKeys", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings"];
+const CONFIG_KEYS = ["$schema", "rotateAfterDays", "expiresAfterDays", "graceHours", "targets", "githubTokens", "githubApps", "workerApps", "mcpProbeKeys", "serviceKeys", "providerKeys", "secretCopies", "onceKeys", "discover", "retire", "openPaths", "pageChecks", "dnsRecords", "zoneSettings", "mailForwards"];
 const DISCOVER_KEYS = ["org", "trust_writers_of", "cloudflare_secret", "github_app", "probe_keys"];
 const PROBE_KEYS = ["id", "servers", "copy_to"];
 const PROBE_SERVER_KEYS = ["url", "worker", "worker_secret"];
@@ -166,6 +167,7 @@ export function validateConfig(config) {
   if (config.pageChecks !== undefined) validatePageChecks(config.pageChecks, problems);
   if (config.dnsRecords !== undefined) validateDnsRecords(config.dnsRecords, problems);
   if (config.zoneSettings !== undefined) validateZoneSettings(config.zoneSettings, problems);
+  if (config.mailForwards !== undefined) validateMailForwards(config.mailForwards, problems);
   if (problems.length) throw new Error(`targets.json: ${problems.join("; ")}`);
   return config;
 }
@@ -720,6 +722,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
     if (config.pageChecks?.some((e) => e.id === only)) return [];
     if (config.dnsRecords?.some((e) => e.id === only)) return [];
     if (config.zoneSettings?.some((e) => e.id === only)) return [];
+    if (config.mailForwards?.some((e) => e.id === only)) return [];
     const picked = only ? config.targets.filter((t) => t.id === only) : config.targets;
     if (only && !picked.length) throw new Error(`No target called "${only}" in targets.json`);
     if (only && !picked[0].enabled) throw new Error(`${only} is off in targets.json; set enabled to true first`);
@@ -959,7 +962,9 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
       const records = (config.dnsRecords ?? []).filter((e) => !only || e.id === only);
       // Zone settings that are written in targets.json (ADR-0039).
       const settings = (config.zoneSettings ?? []).filter((e) => !only || e.id === only);
-      const zoneRules = [...open.map((e) => [e, enforceOpenPaths, "Zone WAF Write"]), ...checks.map((e) => [e, enforcePageCheck, "Zone WAF Write"]), ...records.map((e) => [e, enforceDnsRecord, "DNS Write"]), ...settings.map((e) => [e, enforceZoneSetting, "Zone Settings Write"])];
+      // Mail addresses that are written in targets.json (ADR-0046).
+      const forwards = (config.mailForwards ?? []).filter((e) => !only || e.id === only);
+      const zoneRules = [...open.map((e) => [e, enforceOpenPaths, "Zone WAF Write"]), ...checks.map((e) => [e, enforcePageCheck, "Zone WAF Write"]), ...records.map((e) => [e, enforceDnsRecord, "DNS Write"]), ...settings.map((e) => [e, enforceZoneSetting, "Zone Settings Write"]), ...forwards.map((e) => [e, enforceMailForward, "Email Routing Rules Write"])];
       for (const [entry, enforce, permission] of zoneRules) {
         try {
           const id = await accountOf();
@@ -969,7 +974,7 @@ export function createRotator({ config: given, cf, runGh = gh, accountId, github
             log,
             dryRun,
             mint: async () => {
-              const t = await createToken({ id: entry.id, permissions: [permission], zones: entry.zones ?? [entry.zone] }, HOUR);
+              const t = await createToken({ id: entry.id, permissions: [permission], zones: entry.zones ?? [...new Set([entry.zone, ...(entry.like ? [entry.like.split("@")[1]] : [])])] }, HOUR);
               await verify(t.value);
               return t;
             },
