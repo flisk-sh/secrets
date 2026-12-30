@@ -157,6 +157,10 @@ A copy can name a repository instead of a Worker: `{ "githubRepo": "flisk-sh/cha
 
 To replace them now: `gh workflow run rotate.yml -R flisk-sh/secrets -f only=openrouter -f force=true`.
 
+## Secrets that encrypt saved data (`onceKeys`)
+
+A Worker that saves logins or keys of people encrypts them with a secret of its own ([ADR-0045](../docs/adr/0045-secrets-made-once.md)). Add `{ "id": "...", "worker": "...", "secret": "..." }`. The merge makes a random secret when the Worker does not have it. It is never replaced, also not with `-f force=true`: everything saved would become unreadable.
+
 ## Commands
 
 ```bash

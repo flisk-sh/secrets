@@ -1045,6 +1045,13 @@
       "proxied": true
     }
   ],
+  "onceKeys": [
+    {
+      "id": "inference-ai-accounts",
+      "worker": "flisk-inference",
+      "secret": "AI_ACCOUNTS_KEY"
+    }
+  ],
   "secretCopies": [
     {
       "id": "npm-token",

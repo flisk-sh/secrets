@@ -68,6 +68,7 @@ Cloudflare's subprocessor list: https://www.cloudflare.com/gdpr/subprocessors/cl
 | [0042](docs/adr/0042-apps-belong-to-the-organization.md) | Apps belong to the organization | Accepted | Eight of nine Flisk apps on GitHub move from the owner's personal account to `flisk-sh`, one at a time, the shared sign-in last. |
 | [0043](docs/adr/0043-make-apps-without-a-computer.md) | Apps made without a computer | Accepted | The workflow `setup-app.yml` waits while the owner presses the buttons on a page, on any device, and saves the keys here. |
 | [0044](docs/adr/0044-proxy-switch-of-an-address-record.md) | Proxy switch of an address record | Accepted | `dnsRecords` may also send a listed address record through Cloudflare, first skills.flisk.si; it never makes, moves or deletes one. |
+| [0045](docs/adr/0045-secrets-made-once.md) | A secret that encrypts saved data is made once | Accepted | `onceKeys` makes a random secret in a Worker that does not have it, and never replaces it; first Inference's key for people's AI accounts. |
 
 ## License
 
