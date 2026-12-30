@@ -1071,5 +1071,13 @@
       "setting": "always_use_https",
       "value": "on"
     }
+  ],
+  "mailForwards": [
+    {
+      "id": "flisk-si-hello",
+      "zone": "flisk.si",
+      "address": "hello@flisk.si",
+      "like": "hello@flisk.sh"
+    }
   ]
 }

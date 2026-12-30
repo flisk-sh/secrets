@@ -733,6 +733,21 @@
         }
       }
     },
+    "mailForwards": {
+      "type": "array",
+      "description": "Mail addresses that are delivered the same way as another address. A rotate run keeps one Email Routing rule for each (rotator/mail-forwards.mjs, ADR-0046).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "zone", "address", "like"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "zone": { "type": "string" },
+          "address": { "type": "string" },
+          "like": { "type": "string" }
+        }
+      }
+    },
     "zoneSettings": {
       "type": "array",
       "description": "Cloudflare zone settings that are kept as written here. A rotate run compares each with a one-hour token and writes only a difference (rotator/zone-settings.mjs, ADR-0039).",

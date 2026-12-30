@@ -211,6 +211,11 @@ as the DMARC record of flisk.si (ADR-0038). Change the entry by pull request: th
 puts it back if somebody changes it by hand. An entry with `"proxied": true` in place of `content` sends the address record
 of that name through Cloudflare, so that a Worker route can answer there (ADR-0044). Records that are not listed are never touched, and none is ever deleted.
 
+## Mail addresses
+
+Do not ask a person to make a mail address in Cloudflare. Add it to `mailForwards` in `rotator/targets.json` with the
+address whose delivery it copies (ADR-0046). The merge puts it live. Never write a private destination here.
+
 ## Zone settings
 
 Do not ask a person to click a setting in Cloudflare. `zoneSettings` in `rotator/targets.json` lists settings of a zone,
