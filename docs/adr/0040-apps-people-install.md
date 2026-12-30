@@ -42,3 +42,7 @@ Accepted (2026-12-26, by the owner). It puts the keys of two more Apps in this r
 - GitHub has no API that replaces these keys. What to do after a leak is in the [rotator's README](../../rotator/README.md).
 - An owner of the organization has to run the script, on a computer with `gh` signed in.
 - Not tried with the real GitHub yet: the tests use a stand-in. `flisk-gel` and `flisk-rotator` were made for the same flow. Two things to look at in the first real run: GitHub's answer to the check of the client secret, and that people's sign-ins expire. GitHub's documentation says new Apps have that on by default; the manifest cannot set it.
+
+## Changed 2026-12-30
+
+`Flisk Chat Projects` also has **Workflows: write**, by the owner's choice. Connectors uses it for one file with fixed words, GEL's workflow ([connectors ADR 0177](https://github.com/flisk-sh/connectors/blob/main/docs/adr/0177-one-press-pull-requests-from-platform.md)). An App that exists gets the right by hand, on its permissions page at GitHub, before the change to `targets.json` is merged.
