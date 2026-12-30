@@ -769,6 +769,10 @@
         {
           "worker": "flisk-search",
           "url": "https://search.flisk.si"
+        },
+        {
+          "worker": "flisk-usage",
+          "url": "https://usage.flisk.si"
         }
       ]
     },
@@ -812,6 +816,10 @@
         {
           "worker": "flisk-search",
           "url": "https://search.flisk.si"
+        },
+        {
+          "worker": "flisk-usage",
+          "url": "https://usage.flisk.si"
         }
       ]
     },
