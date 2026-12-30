@@ -135,7 +135,7 @@
     {
       "id": "websites-site",
       "enabled": true,
-      "repo": "flisk-sh/websites",
+      "repo": "flisk-sh/awesome-ai-built-websites",
       "secret": "CLOUDFLARE_API_TOKEN",
       "permissions": [
         "Workers Scripts Write",
